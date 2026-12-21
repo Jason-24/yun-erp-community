@@ -3,7 +3,7 @@ Ozon 商品类目 API 路由
 通过 Ozon Seller API 拉取真实类目树和特征（属性）
 """
 from flask import Blueprint, request
-from utils.response import success_response, error_response, handle_errors
+from utils.response import success_response, error_response, handle_errors, ozon_error_response
 
 category_bp = Blueprint('categories', __name__)
 
@@ -38,7 +38,7 @@ def get_categories():
         tree = get_category_tree_bilingual(use_cache=(not refresh))
         return success_response(data=tree, msg=f'从 Ozon API 拉取类目树（{len(tree)}个一级类目）')
     except OzonAPIError as e:
-        return error_response(msg=str(e), code=e.status_code or 500)
+        return ozon_error_response(msg=str(e), code=e.status_code or 500)
 
 
 # 全类目通用属性关键词
@@ -186,7 +186,7 @@ def get_attribute_values():
         values = [dict(value, value_id=value['id']) for value in result['result']]
         return success_response(data=values, msg=f'拉取到 {len(values)} 个可选值', complete=True)
     except OzonAPIError as e:
-        return error_response(msg=str(e), code=e.status_code or 500)
+        return ozon_error_response(msg=str(e), code=e.status_code or 500)
 
 
 # ===== 属性字典值异步同步管理（与后台准备共用服务） =====
@@ -295,7 +295,7 @@ def search_attribute_values_endpoint():
         ]
         return success_response(data=matched[:50], msg=f'搜索到 {len(matched)} 个匹配项')
     except OzonAPIError as e:
-        return error_response(msg=str(e), code=e.status_code or 500)
+        return ozon_error_response(msg=str(e), code=e.status_code or 500)
 
 
 @category_bp.route('/categories/match', methods=['POST'])

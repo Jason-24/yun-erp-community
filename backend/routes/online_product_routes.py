@@ -34,7 +34,7 @@ from services.ozon_api import (
     update_prices, get_product_content_ratings,
     OzonAPIError,
 )
-from utils.response import success_response, error_response, paginate_response, handle_errors
+from utils.response import success_response, error_response, paginate_response, handle_errors, ozon_error_response
 from utils.validators import extract_pagination
 from services.publish_service import build_ozon_product_items, _get_bilingual_category_attributes, preprocess_images_for_publish
 
@@ -476,7 +476,7 @@ def _read_online_product_edit_data(item_id):
         return error_response('请先处理本地草稿，再读取平台最新版本', 409)
     client_id, api_key, _, _ = _get_store_info(item.get('storeId'))
     if not client_id:
-        return error_response('未配置 Ozon API 凭证', 401)
+        return error_response('未配置 Ozon API 凭证', 409)
     product_id = item.get('ozonProductId') or item.get('productId')
     try:
         info = get_product_info(product_id=product_id, client_id=client_id, api_key=api_key)
@@ -488,7 +488,7 @@ def _read_online_product_edit_data(item_id):
         attr_info = rows[0] if rows else {}
         description = get_product_description(product_id, client_id=client_id, api_key=api_key)
     except OzonAPIError as e:
-        return error_response(f'Ozon 商品反向读取失败: {e.message}', e.status_code or 502)
+        return ozon_error_response(f'Ozon 商品反向读取失败: {e.message}', e.status_code or 502)
     product = _reverse_ozon_product(info, attr_info, description or {}, item)
     editor_cache.save_snapshot(item_id, product)
     return _editor_response(item, editor_cache.read(item_id), 'ozon')
@@ -536,7 +536,7 @@ def save_online_product_edit_data(item_id):
     product['ozonProductId'] = online_item.get('ozonProductId')
     client_id, api_key, _, _ = _get_store_info(online_item.get('storeId'))
     if not client_id:
-        return error_response('未配置 Ozon API 凭证', 401)
+        return error_response('未配置 Ozon API 凭证', 409)
     try:
         # Retain edits even if preparing a newly added image fails before submission.
         editor_cache.save_draft(item_id, product)
@@ -555,7 +555,7 @@ def save_online_product_edit_data(item_id):
         result = import_products(items, client_id=client_id, api_key=api_key)
     except (OzonAPIError, ValueError) as e:
         message = e.message if isinstance(e, OzonAPIError) else str(e)
-        return error_response(f'Ozon 更新失败: {message}', getattr(e, 'status_code', None) or 400)
+        return ozon_error_response(f'Ozon 更新失败: {message}', getattr(e, 'status_code', None) or 400)
     task_id = (result.get('result') or {}).get('task_id')
     stock_result = None
     if inventory_requests:
@@ -592,12 +592,12 @@ def get_online_product_warehouses(item_id):
         return error_response('在线商品不存在', 404)
     client_id, api_key, _, _ = _get_store_info(item.get('storeId'))
     if not client_id:
-        return error_response('未配置 Ozon API 凭证', 401)
+        return error_response('未配置 Ozon API 凭证', 409)
     try:
         choices = warehouse_choices(client_id, api_key, refresh=request.args.get('refresh') == '1')
         return success_response(data={'warehouses': choices})
     except OzonAPIError as error:
-        return error_response('仓库读取失败：' + error.message, error.status_code or 502)
+        return ozon_error_response('仓库读取失败：' + error.message, error.status_code or 502)
 
 
 @online_product_bp.route('/online-products/<int:item_id>/warehouse-stocks', methods=['GET'])
@@ -608,14 +608,14 @@ def get_online_product_warehouse_stocks(item_id):
         return error_response('在线商品不存在', 404)
     client_id, api_key, _, store_pk = _get_store_info(item.get('storeId'))
     if not client_id:
-        return error_response('未配置 Ozon API 凭证', 401)
+        return error_response('未配置 Ozon API 凭证', 409)
     try:
         snapshot = inventory_snapshot(item, client_id, api_key, refresh=request.args.get('refresh') == '1')
         if store_pk:
             store_warehouse.save(store_pk, [{key: value for key, value in row.items() if key != 'present'} for row in snapshot['warehouses']])
         return success_response(data=snapshot)
     except OzonAPIError as error:
-        return error_response('库存读取失败：' + error.message, error.status_code or 502)
+        return ozon_error_response('库存读取失败：' + error.message, error.status_code or 502)
 
 
 @online_product_bp.route('/warehouses', methods=['GET'])
@@ -693,7 +693,7 @@ def sync_online_products():
         run = error.run
         if run and local_ids() is not None and run.get('storeId') not in local_ids():
             run = None
-        return error_response(str(error), error.code, data={'run': run})
+        return ozon_error_response(str(error), error.code, data={'run': run})
 
 
 @online_product_bp.route('/online-products/<int:item_id>/sync', methods=['POST'])
@@ -712,7 +712,7 @@ def sync_single_online_product(item_id):
     g.audit_store = store_id
     client_id, api_key, store_name, store_pk = _get_store_info(store_id)
     if not client_id:
-        return error_response("未配置 Ozon API 凭证", 401)
+        return error_response("未配置 Ozon API 凭证", 409)
 
     try:
         ozon_info = get_product_info(
@@ -720,7 +720,7 @@ def sync_single_online_product(item_id):
             client_id=client_id, api_key=api_key,
         )
     except OzonAPIError as e:
-        return error_response(f"同步失败: {e.message}", e.status_code or 502)
+        return ozon_error_response(f"同步失败: {e.message}", e.status_code or 502)
 
     if not ozon_info:
         return error_response("Ozon 未返回商品信息", 404)
@@ -830,7 +830,7 @@ def update_online_product_price(item_id):
     g.audit_detail = f"售价 {item.get('price')} → {price_val}"
     client_id, api_key, _, _ = _get_store_info(store_id)
     if not client_id:
-        return error_response("未配置 Ozon API 凭证", 401)
+        return error_response("未配置 Ozon API 凭证", 409)
 
     # 推送到 Ozon
     price_item = {
@@ -845,7 +845,7 @@ def update_online_product_price(item_id):
     try:
         update_prices([price_item], client_id=client_id, api_key=api_key)
     except OzonAPIError as e:
-        return error_response(f"推送到 Ozon 失败: {e.message}", e.status_code or 502)
+        return ozon_error_response(f"推送到 Ozon 失败: {e.message}", e.status_code or 502)
 
     # 更新本地
     OnlineProduct.update(item_id, {
@@ -873,7 +873,7 @@ def update_online_product_stock(item_id):
         g.audit_detail = f"目标库存 {data['stock']}"
     client_id, api_key, _, _ = _get_store_info(store_id)
     if not client_id:
-        return error_response("未配置 Ozon API 凭证", 401)
+        return error_response("未配置 Ozon API 凭证", 409)
 
     try:
         intent = {'stockUpdateRequested': True, 'stock': data.get('stock'),
@@ -882,7 +882,7 @@ def update_online_product_stock(item_id):
             intent['warehouseStocks'] = data['warehouses']
         inventory_requests = stock_requests(intent, item, client_id, api_key)
     except (ValueError, OzonAPIError) as error:
-        return error_response(str(error), getattr(error, 'status_code', None) or 400)
+        return ozon_error_response(str(error), getattr(error, 'status_code', None) or 400)
     result = submit_stock_requests(inventory_requests, client_id, api_key)
     try:
         draft = data.get('editorDraft')

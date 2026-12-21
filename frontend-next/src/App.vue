@@ -81,7 +81,9 @@ async function checkSession() {
   if (!signedIn.value) return
   const previous = session.user
   const result = await apiRequest('/api/user/info')
-  if (previous !== session.user || result.code !== 200) return
+  if (previous !== session.user) return
+  if (result.code === 401) return signOut()
+  if (result.code !== 200) return
   const { user, permissions } = result.data || {}
   if (user?.id !== previous?.id || user?.role !== previous?.role
       || JSON.stringify(user?.storeIds) !== JSON.stringify(previous?.storeIds)
@@ -91,6 +93,7 @@ async function checkSession() {
 onMounted(async () => {
   appStore.applyTheme(appStore.darkMode)
   window.addEventListener('yun-session-expired', signOut)
+  window.addEventListener('yun-check-session', checkSession)
   window.addEventListener('focus', checkSession)
   const result = await apiRequest('/api/user/info')
   loading.value = false
@@ -101,6 +104,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   window.removeEventListener('yun-session-expired', signOut)
+  window.removeEventListener('yun-check-session', checkSession)
   window.removeEventListener('focus', checkSession)
 })
 </script>

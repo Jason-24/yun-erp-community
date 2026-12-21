@@ -29,6 +29,11 @@ def error_response(msg="操作失败", code=400, data=None):
     }), code
 
 
+def ozon_error_response(msg, code, data=None):
+    """店铺凭证缺失或被 Ozon 拒绝时，工作台会话仍然有效。保留服务层原始状态用于重试判断。"""
+    return error_response(msg, 409 if code == 401 else code, data)
+
+
 def paginate_response(items, total, page=1, page_size=10, **kwargs):
     """构建分页响应"""
     return success_response(data={

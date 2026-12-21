@@ -17,8 +17,14 @@
         <el-button @click="loadTree(true)">刷新类目树</el-button>
       </div>
 
+      <el-alert v-if="loadError" :title="loadError" type="warning" :closable="false" show-icon>
+        <template v-if="credentialsRequired && session.canManage" #default>
+          <el-button link type="primary" @click="openStores">前往店铺管理</el-button>
+        </template>
+      </el-alert>
+
       <!-- Flat search results when typing keyword -->
-      <div v-if="keyword.trim()" class="cat-flat-list">
+      <div v-if="keyword.trim() && (tree.length || !loadError)" class="cat-flat-list">
         <el-empty v-if="!filteredFlat.length" description="未找到匹配类目" :image-size="60" />
         <div
           v-for="item in filteredFlat.slice(0, 120)"
@@ -32,7 +38,7 @@
       </div>
 
       <!-- 3-Level Cascade Columns -->
-      <div v-else class="cat-columns">
+      <div v-else-if="tree.length || !loadError" class="cat-columns">
         <div class="cat-col">
           <div class="cat-col-title">一级类目 ({{ tree.length }})</div>
           <div class="cat-col-list">
@@ -83,7 +89,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
+import { useSessionStore } from '@/stores/session'
 import { Search } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 
@@ -93,6 +100,10 @@ const emit = defineEmits<{
   (e: 'select', payload: { description_category_id: number; type_id: number; label: string; typeName: string }): void
 }>()
 
+const router = useRouter()
+const session = useSessionStore()
+const loadError = ref('')
+const credentialsRequired = ref(false)
 const loading = ref(false)
 const keyword = ref('')
 const tree = ref<any[]>([])
@@ -133,9 +144,16 @@ const filteredFlat = computed(() => {
   return flatItems.value.filter((i) => i.search.includes(kw))
 })
 
+function openStores() {
+  emit('update:modelValue', false)
+  router.push('/store-manage')
+}
+
 async function loadTree(refresh = false) {
-  if (tree.value.length && !refresh) return
+  if (loading.value || (tree.value.length && !refresh)) return
   loading.value = true
+  loadError.value = ''
+  credentialsRequired.value = false
   try {
     const res = await erpApi.getCategories(refresh)
     if (res.code === 200) {
@@ -145,7 +163,10 @@ async function loadTree(refresh = false) {
         selectedL2.value = selectedL1.value?.children?.[0] || null
       }
     } else {
-      ElMessage.error(res.msg || '加载类目树失败')
+      credentialsRequired.value = res.code === 409 || res.code === 401
+      loadError.value = credentialsRequired.value && !session.canManage
+        ? '无法读取 Ozon 类目，请联系管理员检查店铺 API 凭证。'
+        : res.msg || '加载类目树失败'
     }
   } finally {
     loading.value = false

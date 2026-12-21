@@ -16,6 +16,7 @@ from models import store_warehouse
 from models.online_product import OnlineProduct
 from models.product import Product, PublishRecord, PublishTask
 from routes import auth_routes
+from services.ozon_api import OzonAPIError
 from routes.access_policy import _EXTENSION, RULES
 
 
@@ -66,6 +67,34 @@ class AccessPolicyTests(unittest.TestCase):
         for method, rules in _EXTENSION.items():
             for rule in rules:
                 self.assertIn((method, rule), registered)
+
+    def test_ozon_authorization_failures_do_not_expire_local_session(self):
+        self.login()
+        store = Store.create('east', '东店')
+        item = OnlineProduct.upsert({'store_id': store['id'], 'ozon_product_id': '123', 'ozon_offer_id': 'book'})
+        path = f"/api/online-products/{item['id']}"
+        with patch('services.category_sync_service.sync_category_tree', return_value={'success': False}), \
+                patch('services.ozon_api.get_category_tree_bilingual',
+                      side_effect=OzonAPIError('未配置 Ozon API 凭证', 401)):
+            categories = self.client.get('/api/categories?refresh=1')
+        self.assertIn('未配置 Ozon API 凭证', categories.json['msg'])
+        responses = [
+            categories,
+            self.client.post('/api/online-products/sync', json={'storeId': store['id']}),
+            self.client.get(path + '/warehouse-stocks'),
+            self.client.put(path + '/stock', json={'stock': 1}),
+            self.client.put(path + '/price', json={'price': 12}),
+        ]
+        with patch('routes.online_product_routes._get_store_info', return_value=('east', 'test', '东店', store['id'])), \
+                patch('routes.online_product_routes.update_prices', side_effect=OzonAPIError('凭证无效', 401)):
+            responses.append(self.client.put(path + '/price', json={'price': 12}))
+        for response in responses:
+            self.assertEqual(409, response.status_code, response.json)
+            self.assertEqual(409, response.json['code'])
+        self.assertTrue(self.client.get('/api/user/info').json['data']['isLoggedIn'])
+        self.assertEqual(200, self.client.get('/api/accounts').status_code)
+        self.client.post('/api/auth/logout')
+        self.assertEqual(401, self.client.get('/api/categories').status_code)
 
     def test_role_boundaries(self):
         self.login()

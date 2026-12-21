@@ -62,6 +62,9 @@ def run(page):
         queries[path] = parse_qs(url.query)
         if path in ('/api/online-products', '/api/online-products/stats'):
             assert parse_qs(url.query)['storeId'] == ['42']
+        if path == '/api/categories':
+            # A legacy backend can return Ozon's 401 even when the ERP session is valid.
+            return route.fulfill(status=401, json={'code': 401, 'msg': '未配置 Ozon API 凭证'})
         if req.method == 'GET':
             data = fixtures[path]
         else:
@@ -119,6 +122,13 @@ def run(page):
     expect(page.locator('.editor-head-title')).to_have_text('Cup')
     expect(page.locator('.sku-cover-box')).to_have_count(0)
     page.locator('.title-input-row input').fill('Updated')
+    with page.expect_response(lambda res: urlsplit(res.url).path == '/api/user/info'):
+        page.get_by_role('button', name='选择类目', exact=True).click()
+    expect(page.get_by_text('未配置 Ozon API 凭证', exact=True)).to_be_visible()
+    expect(page.get_by_role('button', name='前往店铺管理')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.locator('.title-input-row input')).to_have_value('Updated')
+    expect(page.get_by_text('登录工作台', exact=True)).to_have_count(0)
     visit('/collect/edit/B')
     expect(page.locator('.editor-head-title')).to_have_text('Bag')
     page.keyboard.press('Control+s')
@@ -160,6 +170,13 @@ def run(page):
             page.get_by_text(label, exact=True).click()
         assert queries[path].get(key) == [value], queries[path]
     assert 'status' not in queries['/api/publish-records']
+    # A revoked ERP session must still return to login on the next protected request.
+    fixtures['/api/user/info'] = {'isLoggedIn': False, 'user': None, 'permissions': []}
+    page.route('**/api/publish-records?*', lambda route: route.fulfill(
+        status=401, json={'code': 401, 'msg': '请登录或重新配对扩展'}))
+    page.get_by_role('button', name='刷新列表', exact=True).click()
+    expect(page.get_by_text('会话已过期，请重新登录', exact=True)).to_be_visible()
+    expect(page.get_by_text('登录工作台', exact=True)).to_be_visible()
     assert not errors, errors
 
 

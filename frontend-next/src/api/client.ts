@@ -35,8 +35,9 @@ export async function apiRequest<T = any>(
       headers: reqHeaders,
       signal: controller.signal,
     })
-    if (res.status === 401 && endpoint !== '/api/auth/login') {
-      window.dispatchEvent(new Event('yun-session-expired'))
+    // Older servers also forward Ozon 401 responses. Only the session endpoint can confirm logout.
+    if (res.status === 401 && endpoint !== '/api/auth/login' && endpoint !== '/api/user/info') {
+      window.dispatchEvent(new Event('yun-check-session'))
     }
     const data = await res.json().catch(() => ({
       code: res.status || -1,
