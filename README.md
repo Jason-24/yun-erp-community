@@ -1,7 +1,7 @@
 <!-- Modified by Yun-ERP maintainers for the local, authenticated community edition. -->
 # Yun-ERP 社区版
 
-[下载 0.0.1 预发布版](https://github.com/Jason-24/yun-erp-community/releases/tag/0.0.1) · [Windows 便携包](#windows-便携包) · [采集扩展](#加载采集扩展可选) · [升级与回退](docs/upgrade.md)
+[下载 0.0.2](https://github.com/Jason-24/yun-erp-community/releases/tag/0.0.2) · [Windows 便携包](#windows-便携包) · [采集扩展](#加载采集扩展可选) · [升级与回退](docs/upgrade.md)
 
 Yun-ERP 面向 Ozon 跨境卖家。你可以通过浏览器扩展采集商品，在采集箱里整理类目、属性、图片和 SKU，再按店铺提交上架，跟踪审核结果、库存与销售数据。
 
@@ -44,7 +44,7 @@ python scripts/setup.py --demo
 
 ### Windows 便携包
 
-从 [Releases](https://github.com/Jason-24/yun-erp-community/releases) 下载同一版本的 Windows ZIP（如 `YunERP-0.0.1-Windows-x64.zip`）和同名的 `.zip.sha256` 校验文件。按[校验指南](docs/upgrade.md#校验-windows-便携包)检查后，完整解压到新目录。便携包已包含采集扩展。
+从 [Releases](https://github.com/Jason-24/yun-erp-community/releases) 下载同一版本的 Windows ZIP（如 `YunERP-0.0.2-Windows-x64.zip`）和同名的 `.zip.sha256` 校验文件。按[校验指南](docs/upgrade.md#校验-windows-便携包)检查后，完整解压到新目录。便携包已包含采集扩展。
 
 #### 从 Actions 下载开发构建
 
@@ -96,7 +96,7 @@ docker compose --profile demo down
 
 ### 加载采集扩展（可选）
 
-1. 在 Chrome 的 `chrome://extensions/` 或 Edge 的 `edge://extensions/` 打开开发者模式，选择「加载已解压的扩展程序」。使用源码或 Windows 便携包时选中 [extension/](extension/) 目录。单独下载 `YunERP-Extension-0.0.1.zip` 时，先校验并解压，再选中包含 `manifest.json` 的目录。
+1. 在 Chrome 的 `chrome://extensions/` 或 Edge 的 `edge://extensions/` 打开开发者模式，选择「加载已解压的扩展程序」。使用源码或 Windows 便携包时选中 [extension/](extension/) 目录。单独下载 `YunERP-Extension-0.0.2.zip` 时，先校验并解压，再选中包含 `manifest.json` 的目录。
 2. 用管理员账号登录正式工作台，在顶栏点击「扩展配对 → 生成新配对码」，复制配对码。演示模式不允许配对。
 3. 打开扩展选项，填写本机地址（localhost 或 127.0.0.1，默认 `http://localhost:5000`）和配对码，点击「测试连接」再保存。刷新已打开的商品页。
 4. 打开有权采集的商品页面，在侧栏采集或测算价格，详见[定价说明](docs/extension-pricing-confirmation.md)。扩展支持的站点及权限见 [manifest.json](extension/manifest.json)。

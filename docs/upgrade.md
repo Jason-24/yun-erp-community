@@ -14,7 +14,7 @@
 在下载目录打开 PowerShell，把第一行的文件名改成实际下载的 ZIP 文件名后运行。
 
 ```powershell
-$zip = 'YunERP-0.0.1-Windows-x64.zip'
+$zip = 'YunERP-0.0.2-Windows-x64.zip'
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip -ErrorAction Stop).Hash.ToLowerInvariant()
 $record = (Get-Content -LiteralPath "$zip.sha256" -Raw -ErrorAction Stop).TrimEnd()
 if ($record -cne "$hash  $zip") { throw '校验失败，请停止安装并重新下载' }

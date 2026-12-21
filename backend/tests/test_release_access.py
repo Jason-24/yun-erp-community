@@ -98,6 +98,9 @@ class AccessPolicyTests(unittest.TestCase):
 
     def test_role_boundaries(self):
         self.login()
+        with self.client.get('/api/rich_content/editor') as editor:
+            self.assertEqual(200, editor.status_code)
+            self.assertIn(b'EDITOR_READY', editor.data)
         viewer, _, _ = self.add_user('viewer')
         operator, _, _ = self.add_user('operator')
         Store.create('demo', '演示店', client_id='client-hidden', api_key=secrets.token_urlsafe(16))
@@ -178,7 +181,8 @@ class AccessPolicyTests(unittest.TestCase):
             self.assertNotIn('admin.manage', permissions)
             self.assertNotIn('products.write', permissions)
             self.assertEqual(200, self.client.get('/api/products').status_code)
-            for path in ('/api/accounts', '/api/categories?refresh=1', '/api/products/favorites', '/api/sales/stats'):
+            for path in ('/api/accounts', '/api/categories?refresh=1', '/api/products/favorites', '/api/sales/stats',
+                         '/api/rich_content/editor'):
                 self.assertEqual(403, self.client.get(path).status_code, path)
             self.assertEqual(403, self.client.put('/api/auth/password', json={}).status_code)
             self.assertEqual(403, self.client.post('/api/auth/extension').status_code)
