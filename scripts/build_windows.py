@@ -1,5 +1,5 @@
 """Build a portable Windows ZIP with only application files and the built Vue UI."""
-# Modified by Yun-ERP maintainers to distribute dependency notices.
+# Modified by Yun-ERP maintainers to distribute notices and bilingual documentation.
 from pathlib import Path
 import os
 import shutil
@@ -39,11 +39,13 @@ def main():
             str(ROOT / 'backend/serve.py'),
         ], check=True, cwd=ROOT, env=dict(os.environ, YUN_ERP_DATA_DIR=str(work / 'build-data')))
         app = dist / 'YunERP'
-        for filename in ('LICENSE', 'NOTICE', 'README.md', 'SECURITY.md', 'CONTRIBUTING.md',
-                         'CHANGELOG.md', 'ROADMAP.md', 'THIRD_PARTY_NOTICES.md'):
-            shutil.copy2(ROOT / filename, app)
-        (app / 'docs').mkdir()
-        shutil.copy2(ROOT / 'docs/upgrade.md', app / 'docs')
+        for filename in ('LICENSE', 'NOTICE', 'README.md', 'README.en.md', 'SECURITY.md',
+                         'CONTRIBUTING.md', 'CHANGELOG.md', 'ROADMAP.md', 'THIRD_PARTY_NOTICES.md',
+                         'docs/upgrade.md', 'docs/reference.md', 'docs/screenshots/dashboard.webp',
+                         'docs/screenshots/product-editor.webp'):
+            target = app / filename
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / filename, target)
         # The extension must be available as a standalone unpacked Chrome/Edge directory.
         extension = app / 'extension'
         extension.mkdir()
