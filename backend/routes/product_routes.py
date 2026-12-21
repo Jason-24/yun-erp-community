@@ -6,7 +6,7 @@
 import json
 import html
 import re
-from flask import Blueprint, request, redirect, render_template_string
+from flask import Blueprint, request, redirect, render_template_string, g
 from models.product import Product
 from utils.response import success_response, error_response, paginate_response, handle_errors
 from utils.validators import extract_pagination
@@ -997,11 +997,12 @@ def get_products():
     items, total = Product.find_page(
         pagination['page'], pagination['pageSize'], status=status, group=group, keyword=keyword,
         view=request.args.get('view', ''), created_date=request.args.get('createdDate', ''),
+        store_id=request.args.get('storeId', ''),
     )
     if request.args.get('summary') == '1':
         fields = ('id', 'title', 'sku', 'platform', 'sourceId', 'sourceLink', 'category', 'categoryMatch',
                   'descriptionCategoryId', 'currency', 'currencyCode', 'price', 'sourcePrice',
-                  'publishStatus', 'status', 'note', 'claimedAt', 'createdAt')
+                  'publishStatus', 'status', 'note', 'claimedAt', 'createdAt', 'storeId', 'store')
         items = [{**{k: item[k] for k in fields if k in item},
                   'images': (item.get('images') or [])[:1], 'skuCount': len(item.get('skus') or [])}
                  for item in items]
@@ -1012,7 +1013,7 @@ def get_products():
 @handle_errors
 def get_product_stats():
     """获取商品各状态统计"""
-    stats = Product.get_status_stats()
+    stats = Product.get_status_stats(store_id=request.args.get('storeId', ''))
     total = sum(stats.values())
     return success_response(data={
         "stats": stats,
@@ -1037,6 +1038,9 @@ def collect_product():
     # Different page versions return prices, attributes and SKU rows in
     # incompatible shapes; storing those raw values breaks ERP backfill.
     product_data = _clean_marketplace_product(dict(data))
+    if 'collect_store' in g:
+        product_data['storeId'] = g.collect_store
+        product_data.pop('store', None)
 
     # 基本校验：标题必填
     title = product_data.get('title', '')
@@ -1140,12 +1144,13 @@ def collect_product():
             print(f'[采集] 货源链接初始化: 从 sourceLink/originalUrl 创建, url={fallback_url[:80]}, name={fallback_name}')
 
     # 已发布回查：通过 originalUrl 或 sku 查找已有商品
-    existing = Product.find_by_original_url(product_data.get('originalUrl', ''))
+    target_store = product_data.get('storeId')
+    existing = Product.find_by_original_url(product_data.get('originalUrl', ''), store_id=target_store)
     if not existing:
         # 尝试通过主商品 SKU 查找（Ozon scanner 设置的 product.sku）
         main_sku = product_data.get('sku', '')
         if main_sku:
-            existing = Product.find_by_sku(main_sku)
+            existing = Product.find_by_sku(main_sku, store_id=target_store)
     if not existing:
         # 尝试通过 skuList 首项查找
         first_sku = ''
@@ -1153,9 +1158,11 @@ def collect_product():
         if sku_list and isinstance(sku_list[0], dict):
             first_sku = sku_list[0].get('sku', '') or sku_list[0].get('skuId', '')
         if first_sku:
-            existing = Product.find_by_sku(first_sku)
+            existing = Product.find_by_sku(first_sku, store_id=target_store)
 
     if existing:
+        g.audit_target = f"商品 #{existing['id']}"
+        g.audit_detail = '更新已有商品'
         if collection_pricing:
             from services.collection_pricing_service import pricing_confirmation_updates
             updates = pricing_confirmation_updates(existing, collection_pricing)
@@ -1184,7 +1191,7 @@ def collect_product():
         )
 
         # 完全保护的系统字段（永不被覆盖）
-        preserve_keys = {'id', 'createdAt', 'status', 'publishStatus', 'publishTaskId', 'ozonProductId'}
+        preserve_keys = {'id', 'createdAt', 'status', 'publishStatus', 'publishTaskId', 'ozonProductId', 'storeId', 'store'}
 
         # 用户可编辑字段：仅当 existing 中为空时才用新数据填充（不覆盖用户已编辑的内容）
         # 这些字段用户可能在编辑界面手动修改过，重新采集时不应覆盖
@@ -1601,6 +1608,8 @@ def collect_product():
         from services.collection_pricing_service import pricing_confirmation_updates
         product_data.update(pricing_confirmation_updates(product_data, collection_pricing))
     product = Product.create(product_data)
+    g.audit_target = f"商品 #{product['id']}"
+    g.audit_detail = f'平台店铺 {target_store}' if target_store else '未分配店铺'
     print(f'[采集] 商品创建成功: id={product.get("id")}')
     print(f'[采集] 类目匹配结果: {product_data.get("categoryMatch", {}).get("matched", False)}, 类目={product_data.get("categoryMatch", {}).get("label", "")}')
     print(f'[采集] ===== 采集完成（新商品创建） =====\n')
@@ -1630,6 +1639,9 @@ def get_product(product_id):
     _sync_rich_content_attribute(normalized)
     _classify_ozon_content(normalized)
     _normalize_publish_fields_for_persistence(normalized)
+    # 只读账号和演示只能查看规范化后的内容，不能触发历史数据回写。
+    if 'permissions' in g and 'products.write' not in g.permissions:
+        return success_response(data=normalized)
     if (
         normalized.get('richContent') != before_rich
         or normalized.get('attributes') != before_attrs
@@ -1695,6 +1707,8 @@ def update_product(product_id):
     if not existing_product:
         return error_response("商品不存在", 404)
 
+    changed_keys = [k for k, v in update_data.items() if existing_product.get(k) != v]
+    g.audit_detail = '修改字段 ' + '、'.join(sorted(changed_keys)) if changed_keys else '保存商品'
     # Keep description and attribute 11254 mutually exclusive on every edit.
     # An explicit plain-description mode is allowed to clear historical Rich Content.
     _sync_rich_content_attribute(update_data)
@@ -1815,6 +1829,8 @@ def batch_delete_products():
     if not ids:
         return error_response("请选择要删除的商品")
 
+    g.audit_target = f'共 {len(ids)} 件商品'
+    g.audit_detail = '、'.join(str(pid) for pid in ids[:10])
     deleted = 0
     for pid in ids:
         if Product.delete(pid):
@@ -1841,6 +1857,14 @@ def batch_update_products():
 
     # 批量更新使用更严格的白名单（仅允许状态和分组类字段）
     filtered_updates = {k: v for k, v in updates.items() if k in ALLOWED_BATCH_UPDATE_FIELDS}
+    if 'storeId' in filtered_updates:
+        from models.account import Store
+        store = Store.find_by_store_id(filtered_updates['storeId'])
+        if not store:
+            return error_response('店铺不存在', 400)
+        filtered_updates['store'] = store['alias']
+        g.audit_target = f"店铺 #{store['id']} · {len(ids)} 件商品"
+        g.audit_detail = '、'.join(str(pid) for pid in ids[:10])
     if not filtered_updates:
         return error_response("批量更新仅支持状态、分组、店铺、负责人、备注字段")
 

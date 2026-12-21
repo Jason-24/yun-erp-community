@@ -3,7 +3,7 @@
 店铺管理 API 路由
 提供店铺的增删改查、批量操作、授权管理等接口
 """
-from flask import Blueprint, request
+from flask import Blueprint, request, g
 from models.account import Store
 from db import get_connection
 from utils.response import success_response, error_response, paginate_response, handle_errors
@@ -55,6 +55,14 @@ def get_stores():
         stores = [s for s in stores if s.get('notify_on') == 1]
     elif notify == 'off':
         stores = [s for s in stores if s.get('notify_on') == 0]
+
+    # 运营、只读及演示只需要列表展示和店铺选择字段。
+    if 'permissions' in g and 'admin.manage' not in g.permissions:
+        items = [{
+            'id': s['id'], 'store_id': s['store_id'], 'alias': s['alias'],
+            'currency': s['currency'], 'storeGroup': s['store_group'], 'authStatus': s['auth_status'],
+        } for s in stores]
+        return success_response(data={'list': items, 'total': len(items)})
 
     # 格式化输出：将 notify_on 转为布尔，添加前端需要的字段名
     for s in stores:
@@ -114,6 +122,7 @@ def create_store():
         account_id=int(account_id) if account_id else None,
     )
 
+    g.audit_target = f"店铺 #{store['id']}"
     return success_response(data=_mask_store_for_response(store), msg="店铺添加成功")
 
 

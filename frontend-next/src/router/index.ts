@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import ErpLayout from '@/layout/ErpLayout.vue'
+import { useSessionStore } from '@/stores/session'
 
 const routes: RouteRecordRaw[] = [
   {
@@ -11,49 +12,49 @@ const routes: RouteRecordRaw[] = [
         path: 'home',
         name: 'Home',
         component: () => import('@/views/HomeView.vue'),
-        meta: { title: '工作台', group: '核心运营', affix: true },
+        meta: { title: '工作台', group: '核心运营', affix: true, permission: 'workspace.read' },
       },
       {
         path: 'collect',
         name: 'Collect',
         component: () => import('@/views/CollectView.vue'),
-        meta: { title: '采集箱', group: '核心运营' },
+        meta: { title: '采集箱', group: '核心运营', permission: 'products.read' },
       },
       {
         path: 'collect/edit/:id',
         name: 'ProductEditor',
         component: () => import('@/views/ProductEditorView.vue'),
-        meta: { title: '编辑商品', group: '核心运营', activeMenu: '/collect' },
+        meta: { title: '编辑商品', group: '核心运营', activeMenu: '/collect', permission: 'products.write' },
       },
       {
         path: 'publish',
         name: 'Publish',
         component: () => import('@/views/PublishView.vue'),
-        meta: { title: '上架记录', group: '核心运营' },
+        meta: { title: '上架记录', group: '核心运营', permission: 'publish.read' },
       },
       {
         path: 'online-products',
         name: 'OnlineProducts',
         component: () => import('@/views/OnlineProductsView.vue'),
-        meta: { title: '在线商品', group: '核心运营' },
+        meta: { title: '在线商品', group: '核心运营', permission: 'online.read' },
       },
       {
         path: 'store-manage',
         name: 'StoreManage',
         component: () => import('@/views/StoreManageView.vue'),
-        meta: { title: '店铺管理', group: '店铺与数据' },
+        meta: { title: '店铺管理', group: '店铺与数据', permission: 'workspace.read' },
       },
       {
         path: 'warehouses',
         name: 'Warehouses',
         component: () => import('@/views/WarehousesView.vue'),
-        meta: { title: '仓库管理', group: '店铺与数据' },
+        meta: { title: '仓库管理', group: '店铺与数据', permission: 'warehouses.read' },
       },
       {
         path: 'sales',
         name: 'Sales',
         component: () => import('@/views/SalesView.vue'),
-        meta: { title: '销售统计', group: '店铺与数据' },
+        meta: { title: '销售统计', group: '店铺与数据', permission: 'sales.read' },
       },
       {
         path: 'calculator',
@@ -98,6 +99,24 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '图片库', group: 'AI 与素材' },
       },
       {
+        path: 'accounts',
+        name: 'Accounts',
+        component: () => import('@/views/AccountsView.vue'),
+        meta: { title: '账号与权限', group: '系统设置' },
+      },
+      {
+        path: 'roles',
+        name: 'Roles',
+        component: () => import('@/views/RolesView.vue'),
+        meta: { title: '角色管理', group: '系统设置' },
+      },
+      {
+        path: 'operation-logs',
+        name: 'OperationLogs',
+        component: () => import('@/views/OperationLogsView.vue'),
+        meta: { title: '操作日志', group: '系统设置' },
+      },
+      {
         path: 'jobs',
         name: 'Jobs',
         component: () => import('@/views/JobsView.vue'),
@@ -128,6 +147,11 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHashHistory(),
   routes,
+})
+
+router.beforeEach(to => {
+  const session = useSessionStore()
+  if (session.user && !session.canVisit(to.meta)) return { path: '/home', replace: true }
 })
 
 export default router

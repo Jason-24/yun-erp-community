@@ -7,7 +7,7 @@
 | 使用场景 | 已实现的功能 | 如何体验或核对 |
 | --- | --- | --- |
 | 第一次试用 | 独立的演示账号、5 个虚构商品和 1 条模拟审核失败记录 | 按[快速开始](README.md#快速开始)启动演示，查看采集箱和上架记录 |
-| 管理本机工作台 | 管理员登录、扩展配对与撤销，演示模式禁止配对和发布 | 阅读[安全说明](SECURITY.md)，查看[访问控制测试](backend/tests/test_release_access.py) |
+| 管理本机工作台 | 内置和自定义角色、店铺级权限、账号管理、操作日志、扩展配对与撤销，演示模式禁止配对和发布 | 阅读[安全说明](SECURITY.md)，查看[访问控制测试](backend/tests/test_release_access.py)和[浏览器测试](frontend-next/tests/permissions_browser.py) |
 | 本地部署 | 源码安装、Windows 便携包构建、Linux Compose 配置 | 参阅 [Windows 使用说明](README.md#windows-便携包)与 [Linux 使用说明](README.md#linux-本机运行-docker-compose) |
 | 参与维护 | Git 源码检查、自动化回归、故障反馈和功能建议表单 | 按[贡献指南](CONTRIBUTING.md)复现问题并验证修改 |
 

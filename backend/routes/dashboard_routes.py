@@ -3,7 +3,7 @@
 工作台仪表盘聚合 API
 为前端首页提供真实的统计数据、最近活动和系统状态，避免使用假数据
 """
-from flask import Blueprint
+from flask import Blueprint, g
 from models.product import Product, PublishRecord
 from models.online_product import OnlineProduct
 from models.account import Store
@@ -29,13 +29,16 @@ def get_dashboard_stats():
     """
     # One request-local snapshot for counters, activities and todos. Never reuse
     # it across requests, where publishing or inventory may already have changed.
-    products = Product.find_all()
-    records = PublishRecord.find_all()
+    def can(grant):
+        return 'permissions' not in g or grant in g.permissions
+
+    products = Product.find_all() if can('products.read') else []
+    records = PublishRecord.find_all() if can('publish.read') else []
 
     # ===== 统计卡数据 =====
     today_collected = _count_today_collected(products)
     pending_publish = _count_pending_publish(products)
-    published_total = _count_published()
+    published_total = _count_published() if can('online.read') else 0
     failed_publish = _count_failed_publish(records)
 
     ai_config = get_ai_config()
@@ -75,6 +78,10 @@ def get_dashboard_stats():
             'trendValue': '—',
         },
     ]
+
+    access = {'todayCollected': 'products.read', 'pendingPublish': 'products.read',
+              'published': 'online.read', 'failedPublish': 'publish.read'}
+    metrics = [metric for metric in metrics if can(access[metric['key']])]
 
     # ===== 最近活动 =====
     activities = _build_recent_activities(products, records)

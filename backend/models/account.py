@@ -4,6 +4,7 @@ Yun-ERP - 账户与店铺数据模型
 """
 from datetime import datetime
 from db import query, execute
+from utils.store_scope import local_filter
 from utils.security import hash_password, verify_password, needs_rehash, encrypt_secret
 
 
@@ -16,14 +17,15 @@ class Account:
         return hash_password(password)
 
     @staticmethod
-    def create(username, password, nickname='', role='operator'):
+    def create(username, password, nickname='', role='operator', custom_role_id=None, store_ids=None):
         """创建账户"""
         password_hash = Account._hash_password(password)
         now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         account_id = execute(
-            """INSERT INTO accounts (username, nickname, password_hash, role, status, created_at, updated_at)
-               VALUES (?, ?, ?, ?, 'active', ?, ?)""",
-            (username, nickname or username, password_hash, role, now, now)
+            """INSERT INTO accounts (username, nickname, password_hash, role, custom_role_id, store_ids,
+                                      status, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)""",
+            (username, nickname or username, password_hash, role, custom_role_id, store_ids, now, now)
         )
         return Account.find_by_id(account_id)
 
@@ -80,7 +82,7 @@ class Account:
     @staticmethod
     def update(account_id, **kwargs):
         """更新账户信息"""
-        allowed = {'nickname', 'role', 'status'}
+        allowed = {'nickname', 'role', 'status', 'custom_role_id', 'store_ids'}
         fields = []
         params = []
         for k, v in kwargs.items():
@@ -125,6 +127,12 @@ class Store:
     """店铺模型 - 管理 Ozon 店铺授权信息"""
 
     @staticmethod
+    def _one(clause, value):
+        scope, args = local_filter('id')
+        return query(f"SELECT * FROM stores WHERE {clause}" + (' AND ' + scope if scope else ''),
+                     [value, *args], one=True)
+
+    @staticmethod
     def create(store_id, alias, currency='RUB', store_group='默认',
                notify_on=True, auth_type='api', client_id=None, api_key=None,
                auth_status='pending', account_id=None):
@@ -148,18 +156,18 @@ class Store:
     @staticmethod
     def find_by_id(pk):
         """按主键 ID 查找店铺"""
-        return query("SELECT * FROM stores WHERE id = ?", (pk,), one=True)
+        return Store._one('id = ?', pk)
 
     @staticmethod
     def find_by_store_id(store_id):
         """按 Ozon 店铺 ID 查找"""
-        return query("SELECT * FROM stores WHERE store_id = ?", (store_id,), one=True)
+        return Store._one('store_id = ?', store_id)
 
     @staticmethod
     def find_all(account_id=None, auth_status=None, store_group=None, keyword=None):
         """查询店铺列表，支持多条件筛选"""
-        conditions = []
-        params = []
+        scope, params = local_filter('id')
+        conditions = [scope] if scope else []
         if account_id:
             conditions.append("account_id = ?")
             params.append(account_id)

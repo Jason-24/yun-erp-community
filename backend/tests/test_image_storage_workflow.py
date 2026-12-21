@@ -459,7 +459,7 @@ class ImageDraftApiTests(_ImageWorkflowBase):
                 patch('services.category_sync_service.init_sync_on_startup'), \
                 patch('services.publish_service.PublishService.recover_stuck_tasks'):
             self.client = create_app().test_client()
-        session = patch('routes.auth_routes._session', return_value=({'role': 'admin'}, 'web'))
+        session = patch('routes.auth_routes._session', return_value=({'id': 1, 'username': 'tester', 'role': 'admin'}, 'web'))
         session.start()
         self.addCleanup(session.stop)
 

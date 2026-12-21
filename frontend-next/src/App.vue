@@ -19,12 +19,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, provide } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
+import { useSessionStore, type WebSession } from '@/stores/session'
 import { apiRequest } from '@/api/client'
 import YunMark from '@/components/YunMark.vue'
 
 const appStore = useAppStore()
+const session = useSessionStore()
+const router = useRouter()
 const signedIn = ref(false)
 const loading = ref(true)
 const setup = ref(false)
@@ -34,15 +38,20 @@ const username = ref('admin')
 const password = ref('')
 const repeat = ref('')
 const error = ref('')
-provide('demo', demo)
-const account = ref('')
-provide('accountName', account)
 
-function enter(user?: { username?: string; nickname?: string }) {
-  account.value = user?.nickname || user?.username || username.value
+async function enter(data: WebSession) {
+  password.value = repeat.value = ''
+  if (!data?.user || !data.permissions?.includes('workspace.read')) {
+    error.value = '无法获取账号权限，请检查服务版本并重新登录'
+    return
+  }
+  session.$patch({ user: data.user, demo: data.demo, permissions: data.permissions })
+  username.value = data.user.username
+  // 初次打开直链时，路由解析可能早于会话恢复。先检查再挂载业务组件。
+  await router.isReady()
+  if (!session.canVisit(router.currentRoute.value.meta)) await router.replace('/home')
   signedIn.value = true
   setup.value = false
-  password.value = repeat.value = ''
   appStore.loadStores()
 }
 
@@ -56,28 +65,44 @@ async function login() {
   const result = await apiRequest('/api/auth/login', {
     method: 'POST', body: JSON.stringify({ username: username.value, password: password.value })
   })
-  busy.value = false
-  if (result.code === 200) enter(result.data?.user)
+  if (result.code === 200) await enter(result.data)
   else error.value = result.msg
+  busy.value = false
 }
 
-function signOut() {
-  account.value = ''
+function signOut(event?: Event) {
   signedIn.value = false
-  error.value = '会话已过期，请重新登录'
+  session.$reset()
+  appStore.$reset()
+  error.value = event instanceof CustomEvent && event.detail === 'password-changed' ? '' : '会话已过期，请重新登录'
+}
+
+async function checkSession() {
+  if (!signedIn.value) return
+  const previous = session.user
+  const result = await apiRequest('/api/user/info')
+  if (previous !== session.user || result.code !== 200) return
+  const { user, permissions } = result.data || {}
+  if (user?.id !== previous?.id || user?.role !== previous?.role
+      || JSON.stringify(user?.storeIds) !== JSON.stringify(previous?.storeIds)
+      || JSON.stringify(permissions) !== JSON.stringify(session.permissions)) signOut()
 }
 
 onMounted(async () => {
   appStore.applyTheme(appStore.darkMode)
   window.addEventListener('yun-session-expired', signOut)
+  window.addEventListener('focus', checkSession)
   const result = await apiRequest('/api/user/info')
   loading.value = false
   if (result.code !== 200) { error.value = result.msg; return }
   setup.value = result.data.needsSetup
   demo.value = result.data.demo
-  if (result.data.isLoggedIn) enter(result.data.user)
+  if (result.data.isLoggedIn) await enter(result.data)
 })
-onUnmounted(() => window.removeEventListener('yun-session-expired', signOut))
+onUnmounted(() => {
+  window.removeEventListener('yun-session-expired', signOut)
+  window.removeEventListener('focus', checkSession)
+})
 </script>
 
 <style scoped>
@@ -90,7 +115,7 @@ strong { color:var(--erp-text); font-size:21px; letter-spacing:-.6px }
 h1 { font-size:22px; margin:16px 0 20px }
 label { display:block; font-weight:500; margin:14px 0 }
 input,button { display:block; font:inherit; width:100%; border-radius:7px; padding:11px; margin-top:6px; box-sizing:border-box }
-input { border:1px solid var(--erp-border); color:#172b42; background:var(--erp-surface) }
+input { border:1px solid var(--erp-border); color:var(--erp-text); background:var(--erp-surface) }
 button { margin-top:24px; border:0; background:#6064ca; color:white; cursor:pointer; font-weight:600; font-size:14px }
 button:hover { background:#5457bd }
 input:focus { outline:2px solid #b2b3ed; border-color:transparent }

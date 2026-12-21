@@ -41,6 +41,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/ext" --no-save playwright
       - run: python frontend-next/tests/erp_browser.py
       - run: python frontend-next/tests/demo_browser.py
+      - run: python frontend-next/tests/permissions_browser.py
       - name: Extension regression tests
         run: |
           export YUN_ERP_TEST_PYTHON="$(command -v python)"

@@ -36,10 +36,12 @@ export const erpApi = {
       group: params.group || '',
       view: params.view || '',
       createdDate: params.createdDate || '',
+      storeId: params.storeId || '',
     })
     return apiRequest(`/api/products?${qs}`, { signal })
   },
-  getProductStats: (signal?: AbortSignal) => apiRequest('/api/products/stats', { signal }),
+  getProductStats: (signal?: AbortSignal, storeId = '') =>
+    apiRequest('/api/products/stats' + (storeId ? '?storeId=' + encodeURIComponent(storeId) : ''), { signal }),
   getProduct: (id: string) => apiRequest(`/api/products/${encodeURIComponent(id)}`),
   collectProduct: (payload: any) =>
     apiRequest('/api/products/collect', {
@@ -54,6 +56,10 @@ export const erpApi = {
     }),
   deleteProduct: (id: string) =>
     apiRequest(`/api/products/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  assignProducts: (ids: string[], storeId: string) =>
+    apiRequest('/api/products/batch/update', {
+      method: 'POST', body: JSON.stringify({ ids, updates: { storeId } }),
+    }),
   batchDeleteProducts: (ids: string[]) =>
     apiRequest('/api/products/batch/delete', {
       method: 'POST',

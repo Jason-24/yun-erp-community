@@ -326,7 +326,7 @@ def _sync_inventory(run, client_id, api_key, status_filter, limit):
                     if rating and rating.get('rating', rating.get('score')) is not None:
                         info['content_rating'] = rating.get('rating', rating.get('score'))
                     local = from_ozon_info(info, store_name=run['storeName'], store_id=run['storeId'])
-                    existing = OnlineProduct.find_by_ozon_product_id(local['ozon_product_id'])
+                    existing = OnlineProduct.find_by_ozon_product_id(local['ozon_product_id'], run['storeId'])
                     stock_feedback = ((existing or {}).get('ozonDiagnostics') or {}).get('stockUpdate')
                     if stock_feedback:
                         diagnostics = json.loads(local.get('ozon_diagnostics') or '{}')

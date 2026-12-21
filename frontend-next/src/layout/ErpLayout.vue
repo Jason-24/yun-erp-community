@@ -24,15 +24,13 @@
               {{ group.label }} <el-icon><ArrowDown /></el-icon>
             </button>
             <template v-if="collapsed || !folded.includes(group.label)">
-              <el-menu-item v-for="item in group.items" :key="item.path" :index="item.path"
-                :disabled="demo && !demoPages.includes(item.path)"
-                :title="demo && !demoPages.includes(item.path) ? '仅在正式工作台开放' : item.label">
+              <el-menu-item v-for="item in group.items" :key="item.path" :index="item.path" :title="item.label">
                 <el-icon><component :is="item.icon" /></el-icon>
                 <template #title><span>{{ item.label }}</span></template>
               </el-menu-item>
             </template>
           </template>
-          <el-sub-menu index="settings-group" :disabled="demo">
+          <el-sub-menu v-if="settings.length" index="settings-group">
             <template #title><el-icon><Setting /></el-icon><span>系统设置</span></template>
             <el-menu-item v-for="item in settings" :key="item.path" :index="item.path">{{ item.label }}</el-menu-item>
           </el-sub-menu>
@@ -43,14 +41,16 @@
         <button type="button" class="account-menu" :aria-label="account + ' 账号菜单'">
           <b>{{ accountInitial }}</b>
           <template v-if="!collapsed">
-            <span>{{ account }}</span><el-icon><Sort /></el-icon>
+            <span>{{ account }}</span><small v-if="!session.demo">{{ session.user.roleName }}</small><el-icon><Sort /></el-icon>
           </template>
         </button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item v-if="!demo" @click="quickCreateProduct">新建商品</el-dropdown-item>
-            <el-dropdown-item v-if="!demo" @click="pairExtension">扩展配对</el-dropdown-item>
+            <el-dropdown-item v-if="session.can('products.write')" @click="quickCreateProduct">新建商品</el-dropdown-item>
+            <el-dropdown-item v-if="session.canManage" @click="showPair = true">扩展配对</el-dropdown-item>
             <el-dropdown-item @click="openNotices">系统公告</el-dropdown-item>
+            <el-dropdown-item v-if="session.canManage" @click="router.push('/accounts')">账号与权限</el-dropdown-item>
+            <el-dropdown-item v-if="session.canChangePassword" @click="showPassword = true">修改密码</el-dropdown-item>
             <el-dropdown-item divided @click="logout">退出登录</el-dropdown-item>
           </el-dropdown-menu>
         </template>
@@ -95,16 +95,16 @@
         </div>
         <div class="erp-header-right">
           <button class="tool mobile-only" type="button" aria-label="搜索与跳转" @click="openCommands"><el-icon><Search /></el-icon></button>
-          <el-select v-if="!demo" v-model="selectedStore" placeholder="全部店铺" clearable size="small" class="erp-store-select">
+          <el-select v-if="!session.demo" v-model="selectedStore" placeholder="全部店铺" clearable size="small" class="erp-store-select">
             <template #prefix><el-icon><Shop /></el-icon></template>
             <el-option label="全部店铺" value="" />
             <el-option v-for="s in appStore.stores" :key="s.store_id || s.id"
               :label="s.alias + ' (' + (s.currency || 'CNY') + ')'" :value="String(s.store_id || s.id)" />
           </el-select>
-          <el-button v-if="!demo && route.path !== '/collect'" type="primary" class="header-create" :icon="Plus"
+          <el-button v-if="session.can('products.write') && route.path !== '/collect'" type="primary" class="header-create" :icon="Plus"
             @click="quickCreateProduct">新建商品</el-button>
-          <span v-if="demo" class="read-only" title="仅可浏览示例数据"><el-icon><View /></el-icon>只读演示</span>
-          <el-button v-else text class="header-pair" @click="pairExtension">扩展配对</el-button>
+          <span v-if="session.readOnly" class="read-only"><el-icon><View /></el-icon>{{ session.demo ? '只读演示' : '只读' }}</span>
+          <el-button v-if="session.canManage" text class="header-pair" @click="showPair = true">扩展配对</el-button>
           <button type="button" class="tool header-notices" title="系统公告" @click="openNotices"><el-icon><Bell /></el-icon></button>
           <button type="button" class="tool" :aria-label="appStore.darkMode ? '切换亮色' : '切换暗色'"
             :title="appStore.darkMode ? '切换亮色' : '切换暗色'" @click="appStore.toggleTheme()">
@@ -128,12 +128,20 @@
     </div>
 
     <CommandMenu ref="commands" :pages="commandPages" @notices="openNotices" />
-    <el-dialog v-model="showPair" title="连接采集扩展" width="min(440px, 94vw)" append-to-body
+    <PasswordDialog v-if="showPassword" @close="showPassword = false" />
+    <el-dialog v-if="session.canManage" v-model="showPair" title="连接采集扩展" width="min(460px, 94vw)" append-to-body
       @closed="pairToken = ''">
-      <p>将配对码粘贴到扩展选项并保存。它允许采集和提交发布，请勿转发。</p>
-      <el-input v-model="pairToken" type="password" show-password readonly aria-label="配对码" />
-      <p>有效期 24 小时。重新生成、退出或服务重启会使旧码失效。</p>
-      <template #footer><el-button type="primary" @click="copyPair">复制配对码</el-button></template>
+      <p>配对后扩展可采集商品、保存测算参数和选品规则、读取店铺列表并提交发布。请勿转发配对码。</p>
+      <p>配对码有效期为 24 小时。生成新码、退出账号或重启服务时，当前账号的旧码会立即失效。</p>
+      <template v-if="pairToken">
+        <el-input v-model="pairToken" type="password" show-password readonly aria-label="配对码" />
+        <p>请将配对码粘贴到扩展选项并保存。关闭后无法再次查看。</p>
+      </template>
+      <template #footer>
+        <el-button type="danger" plain :disabled="pairBusy" @click="revokePair">撤销配对</el-button>
+        <el-button v-if="pairToken" type="primary" @click="copyPair">复制配对码</el-button>
+        <el-button v-else type="primary" :loading="pairBusy" @click="pairExtension">生成新配对码</el-button>
+      </template>
     </el-dialog>
 
     <!-- Notices Drawer -->
@@ -153,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import { inject, computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -162,6 +170,8 @@ import {
   Shop, Sunny, Tickets, Upload, View, Sort,
 } from '@element-plus/icons-vue'
 import { useAppStore } from '@/stores/app'
+import { useSessionStore } from '@/stores/session'
+import PasswordDialog from '@/components/PasswordDialog.vue'
 import { erpApi } from '@/api/erp'
 import CommandMenu from '@/components/CommandMenu.vue'
 import YunMark from '@/components/YunMark.vue'
@@ -170,8 +180,9 @@ const route = useRoute()
 const router = useRouter()
 import { apiRequest } from '@/api/client'
 
-const demo = inject('demo', ref(false))
-const account = inject('accountName', ref(''))
+const session = useSessionStore()
+const account = computed(() => session.user?.nickname || session.user?.username || '')
+const showPassword = ref(false)
 const accountInitial = computed(() => account.value.charAt(0).toLocaleUpperCase() || 'A')
 const tabs = ref<HTMLElement>()
 const commands = ref<InstanceType<typeof CommandMenu>>()
@@ -179,7 +190,6 @@ function openCommands() {
   menuOpen.value = false
   commands.value?.open()
 }
-const demoPages = ['/home', '/collect', '/publish', '/online-products', '/store-manage', '/warehouses']
 const narrow = window.matchMedia('(max-width: 900px)')
 const compact = ref(narrow.matches)
 const menuOpen = ref(false)
@@ -207,15 +217,25 @@ onBeforeUnmount(() => {
 })
 const showPair = ref(false)
 const pairToken = ref('')
+const pairBusy = ref(false)
 
 async function pairExtension() {
-  try {
-    await ElMessageBox.confirm('生成新配对码后旧码会立即失效。继续生成吗？', '扩展配对')
-  } catch { return }
+  pairBusy.value = true
   const res = await apiRequest('/api/auth/extension', { method: 'POST' })
+  pairBusy.value = false
   if (res.code !== 200) return ElMessage.error(res.msg)
-  pairToken.value = res.data.token
-  showPair.value = true
+  if (showPair.value) pairToken.value = res.data.token
+}
+async function revokePair() {
+  try {
+    await ElMessageBox.confirm('当前账号的扩展将立即断开，工作台仍保持登录。', '撤销配对')
+  } catch { return }
+  pairBusy.value = true
+  const res = await apiRequest('/api/auth/extension', { method: 'DELETE' })
+  pairBusy.value = false
+  if (res.code !== 200) return ElMessage.error(res.msg)
+  showPair.value = false
+  ElMessage.success(res.msg)
 }
 async function copyPair() {
   try {
@@ -243,7 +263,7 @@ function preventDraftLoss(event: BeforeUnloadEvent) {
 window.addEventListener('beforeunload', preventDraftLoss)
 onBeforeUnmount(() => window.removeEventListener('beforeunload', preventDraftLoss))
 
-const navGroups = [
+const groups = [
   {
     label: '核心运营',
     items: [
@@ -281,14 +301,20 @@ const navGroups = [
 ]
 
 const activeMenu = computed(() => (route.meta.activeMenu as string) || route.path)
-const settings = [
+const visible = (item: { path: string }) => session.canVisit(router.resolve(item.path).meta)
+const navGroups = computed(() => groups.map(group => ({
+  ...group, items: group.items.filter(visible),
+})).filter(group => group.items.length))
+const settings = computed(() => [
+  { path:'/accounts', label:'账号与权限', icon:Setting },
+  { path:'/roles', label:'角色管理', icon:Setting },
+  { path:'/operation-logs', label:'操作日志', icon:Setting },
   { path:'/jobs', label:'定时任务', icon:Setting },
   { path:'/model-manage', label:'AI 模型配置', icon:Setting },
   { path:'/settings', label:'图片存储', icon:Setting },
   { path:'/database-settings', label:'数据库设置', icon:Setting },
-]
-const commandPages = computed(() => [...navGroups.flatMap(g => g.items), ...settings]
-  .filter(item => !demo.value || demoPages.includes(item.path)))
+].filter(visible))
+const commandPages = computed(() => [...navGroups.value.flatMap(g => g.items), ...settings.value])
 const activeIcon = computed(() => commandPages.value.find(p => p.path === activeMenu.value)?.icon || Odometer)
 const folded = ref<string[]>([])
 function toggleGroup(label: string) {
@@ -312,7 +338,7 @@ watch(
   () => route.fullPath,
   () => {
     menuOpen.value = false
-    const activeGroup = navGroups.find(g => g.items.some(item => item.path === activeMenu.value))
+    const activeGroup = navGroups.value.find(g => g.items.some(item => item.path === activeMenu.value))
     if (activeGroup && folded.value.includes(activeGroup.label)) toggleGroup(activeGroup.label)
     nextTick(() => tabs.value?.querySelector('.is-active')?.scrollIntoView({ block:'nearest', inline:'nearest' }))
     const isEditor = route.name === 'ProductEditor'
@@ -351,7 +377,7 @@ function handleTabMenu(cmd: string) {
 }
 
 async function quickCreateProduct() {
-  const res = await erpApi.collectProduct({ title: '新建商品', platform: 'manual' })
+  const res = await erpApi.collectProduct({ title: '新建商品', platform: 'manual', storeId: appStore.activeStore?.store_id })
   if (res.code === 200 && res.data?.id) {
     ElMessage.success('已创建商品，正在打开独立编辑页签')
     router.push(`/collect/edit/${res.data.id}`)
@@ -374,7 +400,7 @@ async function openNotices() {
 
 <style scoped>
 .erp-shell { display:flex; height:100dvh; overflow:hidden; background:var(--erp-sidebar-bg); }
-button { border:0; background:none; font:inherit; color:inherit; padding:0; cursor:pointer; }
+button:where(:not(.el-button)) { border:0; background:none; font:inherit; color:inherit; padding:0; cursor:pointer; }
 .erp-sidebar {
   flex:none; width:var(--erp-sidebar-w); min-height:0; display:flex; flex-direction:column;
   background:var(--erp-sidebar-bg); z-index:20; transition:width .16s;
@@ -421,6 +447,7 @@ kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-s
 .account-menu { color:var(--erp-text); gap:10px; width:100%; padding:7px 10px; font-weight:500; font-size:13px; border-radius:7px; }
 .account-menu b { display:grid; place-items:center; flex:none; border-radius:50%; width:26px; height:26px; background:#6465a9; color:#fff; font:600 13px 'Segoe UI',sans-serif; }
 .account-menu span { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.account-menu small { color:var(--erp-text-muted); white-space:nowrap; }
 .account-menu .el-icon { color:var(--erp-text-muted); margin-left:auto; }
 .is-collapsed .brand-row,.is-collapsed .account-menu { justify-content:center; padding:0; }
 .is-collapsed .search-launch { margin:3px auto 10px; padding:0 8px; }

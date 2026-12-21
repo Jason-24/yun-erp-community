@@ -2,7 +2,7 @@
 上架记录相关 API 路由
 提供上架记录的增删改查、状态筛选、统计等接口
 """
-from flask import Blueprint, request
+from flask import Blueprint, request, g
 from models.product import PublishRecord, Product, PublishTask
 from services.publish_service import PublishService, publish_task_record_fields, latest_publish_task, _sync_publish_record
 from utils.response import success_response, error_response, paginate_response, handle_errors
@@ -234,7 +234,9 @@ def get_publish_records():
 def get_publish_stats():
     """获取上架记录各状态统计"""
     tasks = _PublishTaskLookup(PublishTask.find_all())
-    stats = _record_stats(_with_task_state(record, tasks) for record in PublishRecord.find_all())
+    store_id = request.args.get('storeId')
+    stats = _record_stats(_with_task_state(record, tasks) for record in PublishRecord.find_all()
+                          if not store_id or str(record.get('storeId') or '') == store_id)
     total = stats.pop('total')
     return success_response(data={'stats': stats, 'total': total})
 
@@ -555,6 +557,8 @@ def batch_delete_publish_records():
     if not ids:
         return error_response("请选择要删除的记录")
 
+    g.audit_target = f'共 {len(ids)} 条上架记录'
+    g.audit_detail = '、'.join(str(rid) for rid in ids[:10])
     deleted = 0
     for rid in ids:
         if PublishRecord.delete(rid):
@@ -576,6 +580,8 @@ def batch_submit_publish_records():
             or any(not isinstance(rid, str) or not rid for rid in ids)):
         return error_response("请选择要提交的记录")
 
+    g.audit_target = f'共 {len(ids)} 条上架记录'
+    g.audit_detail = '、'.join(ids[:10])
     results = []
     for rid in dict.fromkeys(ids):
         record = PublishRecord.find_by_id(rid)

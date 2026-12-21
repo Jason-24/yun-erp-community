@@ -19,7 +19,13 @@ def run(page):
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.add_init_script("localStorage.setItem('yunerp_next_store', 'demo')")
     fixtures = {
-        '/api/user/info': {'isLoggedIn': True, 'demo': False, 'needsSetup': False},
+        '/api/user/info': {'isLoggedIn': True, 'demo': False, 'needsSetup': False,
+                           'user': {'id': 1, 'username': 'admin', 'role': 'admin'},
+                           'permissions': ['workspace.read', 'sales.read', 'media.read', 'password.change',
+                                           'products.read', 'products.write', 'products.delete', 'publish.read',
+                                           'publish.submit', 'publish.delete', 'online.read', 'online.price',
+                                           'online.stock', 'online.sync', 'online.delete', 'warehouses.read',
+                                           'warehouses.sync', 'sales.sync', 'admin.manage']},
         '/api/stores': {'list': [{'id': 42, 'store_id': 'demo', 'alias': 'Demo'}]},
         '/api/dashboard/stats': {
             'metrics': [{'key': 'failedPublish', 'label': '发布异常', 'value': 1},

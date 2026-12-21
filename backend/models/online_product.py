@@ -9,6 +9,7 @@ from datetime import datetime
 import json
 import math
 from db import query, execute, get_connection
+from utils.store_scope import local_filter
 from services.ozon_api import resolve_ozon_product_status
 from services.online_product_diagnostics import extract_diagnostics
 
@@ -222,8 +223,8 @@ class OnlineProduct:
         Returns:
             tuple: (items, total)
         """
-        conditions = []
-        params = []
+        scope, params = local_filter()
+        conditions = [scope] if scope else []
         if filters:
             if filters.get('status'):
                 conditions.append("status = ?")
@@ -265,23 +266,27 @@ class OnlineProduct:
             pk = int(item_id)
         except (ValueError, TypeError):
             return None
-        row = query("SELECT * FROM online_products WHERE id = ?", (pk,), one=True)
+        scope, args = local_filter()
+        row = query("SELECT * FROM online_products WHERE id = ?" + (" AND " + scope if scope else ""),
+                    [pk, *args], one=True)
         return _row_to_dict(row)
 
     @staticmethod
-    def find_by_ozon_product_id(ozon_product_id):
+    def find_by_ozon_product_id(ozon_product_id, store_id=None):
         """按 Ozon 商品 ID 查询（用于 upsert 判重）"""
         if not ozon_product_id:
             return None
-        row = query(
-            "SELECT * FROM online_products WHERE ozon_product_id = ?",
-            (str(ozon_product_id),), one=True,
-        )
+        scope, args = local_filter()
+        sql = "SELECT * FROM online_products WHERE ozon_product_id = ?"
+        if store_id is not None:
+            sql += " AND store_id = ?"
+            args.insert(0, store_id)
+        row = query(sql + (' AND ' + scope if scope else ''), [str(ozon_product_id), *args], one=True)
         return _row_to_dict(row)
 
     @staticmethod
     def upsert(data):
-        """插入或更新（按 ozon_product_id 去重）
+        """插入或更新（有店铺时按店铺和 ozon_product_id 联合去重）
 
         新记录插入时保留 data 中的所有字段；
         已存在记录仅更新 data 中提供的字段，未提供的字段保持原值。
@@ -296,7 +301,7 @@ class OnlineProduct:
 
         existing = None
         if ozon_pid:
-            existing = OnlineProduct.find_by_ozon_product_id(ozon_pid)
+            existing = OnlineProduct.find_by_ozon_product_id(ozon_pid, data.get('store_id') or data.get('storeId'))
 
         now = _now()
 
@@ -373,10 +378,10 @@ class OnlineProduct:
 
         set_clauses.append("updated_at = ?")
         params.append(_now())
-        params.append(pk)
+        scope, args = local_filter()
         execute(
-            f"UPDATE online_products SET {', '.join(set_clauses)} WHERE id = ?",
-            params,
+            f"UPDATE online_products SET {', '.join(set_clauses)} WHERE id = ?" + (' AND ' + scope if scope else ''),
+            [*params, pk, *args],
         )
         return OnlineProduct.find_by_id(pk)
 
@@ -417,7 +422,8 @@ class OnlineProduct:
             pk = int(item_id)
         except (ValueError, TypeError):
             return False
-        cur = execute("DELETE FROM online_products WHERE id = ?", (pk,))
+        scope, args = local_filter()
+        cur = execute("DELETE FROM online_products WHERE id = ?" + (' AND ' + scope if scope else ''), [pk, *args])
         return cur > 0
 
     @staticmethod
@@ -440,10 +446,12 @@ class OnlineProduct:
     @staticmethod
     def get_stats(store_id=None):
         """获取各状态统计"""
+        scope, args = local_filter()
+        if store_id is not None:
+            scope, args = 'store_id=?' + (' AND ' + scope if scope else ''), [store_id, *args]
         rows = query(
             "SELECT status, COUNT(*) AS cnt FROM online_products "
-            + ("WHERE store_id = ? " if store_id is not None else '') + "GROUP BY status",
-            (store_id,) if store_id is not None else (),
+            + ("WHERE " + scope if scope else '') + " GROUP BY status", args,
         )
         stats = {
             'onsale': 0, 'ready': 0, 'reviewing': 0,

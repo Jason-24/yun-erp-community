@@ -10,7 +10,7 @@
         </div>
         <div class="erp-toolbar-right">
           <el-button :icon="Refresh" @click="loadWarehouses">刷新</el-button>
-          <el-button type="primary" :loading="syncing" @click="syncFromOzon">
+          <el-button v-if="session.can('warehouses.sync')" type="primary" :loading="syncing" @click="syncFromOzon">
             从 Ozon 同步仓库
           </el-button>
         </div>
@@ -58,10 +58,12 @@ import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import { useAppStore } from '@/stores/app'
+import { useSessionStore } from '@/stores/session'
 
 defineOptions({ name: 'Warehouses' })
 
 const appStore = useAppStore()
+const session = useSessionStore()
 const loading = ref(false)
 const syncing = ref(false)
 const rows = ref<any[]>([])

@@ -71,14 +71,37 @@ docker compose --profile demo down
 
 两个服务分别使用 `demo-data` 和 `erp-data` 命名卷。不要给停止命令添加 `--volumes`，否则会删除数据。
 
+### 账号与权限
+
+管理员在正式工作台的「系统设置 → [账号与权限](http://127.0.0.1:5000/#/accounts)」新增账号、调整角色、停用或启用账号、重置他人密码。所有账号都在本机使用。角色决定可用的功能，店铺范围决定可访问的业务数据。新建账号默认只读，未选店铺时无法访问店铺业务数据。
+
+| 角色 | 可以使用的功能 |
+| --- | --- |
+| 只读 | 查看工作台、采集箱和商品详情、上架记录、在线商品、店铺、仓库和销售统计 |
+| 运营 | 具备只读权限，还可新增、编辑、删除和上架商品，调价、改库存，处理上架记录，同步商品、仓库和销量 |
+| 管理员 | 全部店铺和全部功能，包括账号与权限、角色管理、操作日志、店铺授权、扩展配对、定价与资料、AI 与素材、系统设置 |
+| 自定义角色 | 可从采集箱、上架记录、在线商品、仓库、销售统计中选择 15 项业务权限。所有正式账号都可访问工作台、授权店铺简表、公告和自己的密码设置 |
+
+例如，创建一个只能给东店调价的账号。
+
+1. 在「系统设置 → [角色管理](http://127.0.0.1:5000/#/roles)」新增“调价专员”，勾选“修改售价”。系统会自动选中“查看在线商品”。
+2. 在「账号与权限」新增账号，选择“调价专员”，在“指定店铺”中勾选东店。选择“全部店铺”会同时授权未来新增店铺和未分配的草稿。
+3. 用新账号登录，确认在线商品仅展示东店数据，售价可以修改，库存只能查看。管理员可以在「系统设置 → [操作日志](http://127.0.0.1:5000/#/operation-logs)」按账号、操作、时间和结果查找记录。
+
+指定店铺的账号在列表、统计、详情和批量操作中使用相同范围。只有一家授权店铺时新建商品自动归入该店，多家时先在顶部选择店铺。管理员可在采集箱勾选商品后点击“分配店铺”，将未归属的草稿交给对应账号。分配不会改写历史上架记录。草稿若关联多家店铺的上架记录或任务，账号必须拥有全部相关店铺的权限才能查看和修改草稿。
+
+点击侧栏底部账号菜单可修改自己的密码。角色或店铺范围变更、停用或改密会立即撤销该账号的所有登录会话和扩展配对码。保存自定义角色会使关联账号退出，删除角色前需要先调整所有关联账号。管理员不能停用自己或修改自己的角色。停用保留业务数据。演示环境仅供浏览，即使登录 admin 也不能管理账号或执行同步和发布。
+
+从旧版升级前请[备份](docs/upgrade.md)。首次启动自动升级账号表，已有账号保留全部店铺范围。旧版无法登录的运营账号保持停用，请管理员核实后重置密码并启用。
+
 ### 加载采集扩展（可选）
 
 1. 在 Chrome 的 `chrome://extensions/` 或 Edge 的 `edge://extensions/` 打开开发者模式，选择「加载已解压的扩展程序」。使用源码或 Windows 便携包时选中 [extension/](extension/) 目录。单独下载 `YunERP-Extension-0.0.1.zip` 时，先校验并解压，再选中包含 `manifest.json` 的目录。
-2. 登录正式工作台，在顶栏点击「扩展配对」，复制配对码。演示模式不允许配对。
+2. 用管理员账号登录正式工作台，在顶栏点击「扩展配对 → 生成新配对码」，复制配对码。演示模式不允许配对。
 3. 打开扩展选项，填写本机地址（localhost 或 127.0.0.1，默认 `http://localhost:5000`）和配对码，点击「测试连接」再保存。刷新已打开的商品页。
 4. 打开有权采集的商品页面，在侧栏采集或测算价格，详见[定价说明](docs/extension-pricing-confirmation.md)。扩展支持的站点及权限见 [manifest.json](extension/manifest.json)。
 
-配对码允许提交发布，请妥善保管。重新生成、退出工作台、服务重启或 24 小时到期后，旧码失效。浏览器关闭后会清除本地配对码。新版已移除批量读取和上传卖家登录 Cookie 的功能。
+配对码允许提交发布，请妥善保管。点击「扩展配对 → 撤销配对」可让当前账号的配对码失效并保持工作台登录。重新生成、退出工作台、服务重启或 24 小时到期后，旧码也会失效。浏览器关闭后会清除本地配对码。新版已移除批量读取和上传卖家登录 Cookie 的功能。
 
 ## 首次上架
 
@@ -104,7 +127,7 @@ docker compose --profile demo down
 | 店铺与数据 | 店铺管理 `#/store-manage`、仓库管理 `#/warehouses`、销售统计 `#/sales` |
 | 定价与资料 | 定价计算器 `#/calculator`、类目佣金 `#/commissions`、汇率设置 `#/exchange-rate`、类目资料 `#/ozon-data` |
 | AI 与素材 | AI 文案 `#/ai-write`、AI 图片 `#/ai-image`、图片库 `#/gallery` |
-| 系统设置 | 定时任务 `#/jobs`、AI 模型配置 `#/model-manage`、图片存储 `#/settings`、数据库设置 `#/database-settings` |
+| 系统设置 | 账号与权限 `#/accounts`、角色管理 `#/roles`、操作日志 `#/operation-logs`、定时任务 `#/jobs`、AI 模型配置 `#/model-manage`、图片存储 `#/settings`、数据库设置 `#/database-settings` |
 
 编辑页的 `:id` 使用 ERP 商品 ID，即采集接口返回的 `data.id`。同一商品的货源平台编号保存在 `productId`。顶部页签上的圆点表示有未保存的更改。
 
@@ -239,6 +262,7 @@ python -m pip install playwright
 python -m playwright install chromium
 python frontend-next/tests/erp_browser.py
 python frontend-next/tests/demo_browser.py
+python frontend-next/tests/permissions_browser.py
 ```
 
 在 Windows PowerShell 中先运行 `$env:PYTHONUTF8 = "1"`，让测试和子进程统一用 UTF-8 读写。可用 `.\.venv\Scripts\python.exe` 替换上面的 `python`，macOS / Linux 使用 `.venv/bin/python`。单独检查 Flask 静态资源服务时，将匹配模式改为 `"test_static_assets.py"`。
@@ -246,6 +270,8 @@ python frontend-next/tests/demo_browser.py
 [前端交互测试](frontend-next/tests/erp_browser.py) 使用模拟接口验证多页签保存、列表请求次数、分仓库存和定价。测试不连接真实店铺。已有 Chromium 时可设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向浏览器可执行文件，跳过浏览器安装。
 
 [演示回归测试](frontend-next/tests/demo_browser.py) 使用临时数据库检查管理员初始化、采集箱、模拟上架记录，以及禁止配对和提交上架的限制。可选的供应商工作簿测试分别读取环境变量 `CEL_TEST_WORKBOOK` 和 `COMMISSION_TEST_WORKBOOK` 指定的文件，未设置时跳过。
+
+[权限回归测试](frontend-next/tests/permissions_browser.py) 使用临时数据库和独立浏览器会话，检查账号创建、店铺分配、自定义角色、日志查询、受限页面直链、停用与启用、改密及配对撤销。
 
 [扩展定价回归测试](extension/tests/pricing.browser.cjs) 使用 Node 版 Playwright、Chromium 和已构建的前端。默认使用项目的 `.venv`，可通过 `YUN_ERP_TEST_PYTHON`、`PLAYWRIGHT_MODULE` 和 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定 Python、模块与浏览器路径。
 
@@ -278,7 +304,9 @@ python scripts/check_windows.py
 | 仓库与销售 | `GET /api/warehouses`、`GET /api/sales/stats` | 查询本地数据，主动同步分别调用 `POST /api/warehouses/sync` 和 `POST /api/sales/sync` |
 | 定时任务 | `GET /api/jobs`、`GET /api/jobs/<job_id>/logs` | 查询计划和执行日志 |
 
-健康检查可以直接访问。其他业务接口需要已登录的会话，或在请求头中提供登录接口返回的 Bearer 令牌。不要将令牌写入源码、日志、URL 或截图。
+健康检查可以直接访问。业务接口需要已登录的会话，或在 `Authorization` 请求头中提供登录接口返回的 Bearer 令牌。`X-API-Token` 仅用于扩展配对码。登录与 `GET /api/user/info` 返回当前账号和功能权限，后端对每次请求重新鉴权。会话失效返回 401，权限不足返回 403。不要将令牌写入源码、日志、URL 或截图。
+
+管理员可通过 `GET /api/roles` 获取自定义角色、授权项和依赖关系。创建或修改账号时，`role` 使用内置角色名或角色返回的 `custom:<id>`。`storeIds` 填本地店铺主键 `stores.id` 数组，`[]` 表示无店铺，`null` 表示全部。在线商品、仓库和销售统计使用本地主键，采集和上架使用平台店铺编号 `stores.store_id`。详见[权限清单](backend/routes/access_policy.py)和[店铺校验](backend/utils/store_scope.py)。
 
 ```bash
 curl http://127.0.0.1:5000/api/health
@@ -289,7 +317,7 @@ curl http://127.0.0.1:5000/api/health
 
 | 业务 | 路由文件 |
 | --- | --- |
-| 工作台与账号 | [工作台](backend/routes/dashboard_routes.py)、[公告](backend/routes/notice_routes.py)、[鉴权](backend/routes/auth_routes.py)、[店铺](backend/routes/store_routes.py) |
+| 工作台与账号 | [工作台](backend/routes/dashboard_routes.py)、[公告](backend/routes/notice_routes.py)、[账号和角色](backend/routes/auth_routes.py)、[店铺](backend/routes/store_routes.py)、[操作日志](backend/routes/audit_routes.py) |
 | 采集与上架 | [商品](backend/routes/product_routes.py)、[选品规则](backend/routes/selection_routes.py)、[收藏](backend/routes/favorite_routes.py)、[发布任务](backend/routes/publish_routes.py)、[上架记录](backend/routes/publish_record_routes.py) |
 | 平台数据 | [在线商品与仓库](backend/routes/online_product_routes.py)、[销售统计](backend/routes/sales_routes.py)、[类目与属性](backend/routes/category_routes.py)、[Ozon 资料](backend/routes/ozon_data_routes.py) |
 | 定价 | [售价与利润](backend/routes/pricing_routes.py)、[CEL 运费](backend/routes/cel_pricing_routes.py)、[类目佣金](backend/routes/commission_routes.py)、[汇率](backend/routes/exchange_rate_routes.py) |

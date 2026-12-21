@@ -15,7 +15,7 @@
 - POST   /api/online-products/batch/delete 批量删除
 - DELETE /api/online-products/<id>         删除单个
 """
-from flask import Blueprint, request, current_app
+from flask import Blueprint, request, current_app, g
 import json
 from datetime import datetime
 from threading import Lock
@@ -643,6 +643,8 @@ def sync_store_warehouses():
         stores = [store for store in stores if store.get('authStatus') == 'active' or store.get('auth_status') == 'active']
     if not stores:
         return error_response('暂无已授权店铺，请先在店铺列表完成授权', 400)
+    g.audit_target = f'共 {len(stores)} 家店铺'
+    g.audit_detail = '、'.join(f"#{store['id']}" for store in stores[:20])
     results = []
     for store in stores:
         entry = {'storeId': str(store['id']), 'storeName': store.get('alias') or str(store['id'])}
@@ -681,11 +683,17 @@ def sync_online_products():
     if limit is not None and (type(limit) is not int or limit <= 0):
         return error_response('limit 必须为正整数', 400)
     try:
+        if store_id and store_id.isdecimal():
+            g.audit_store = store_id
         run = start_sync(current_app._get_current_object(), _get_store_info(store_id), status_filter, limit,
                          mode=data.get('mode', 'full'), date_from=data.get('dateFrom'), date_to=data.get('dateTo'))
         return success_response(data={'run': run}, msg='同步任务已启动，可查看实时进度')
     except SyncRejected as error:
-        return error_response(str(error), error.code, data={'run': error.run})
+        from utils.store_scope import local_ids
+        run = error.run
+        if run and local_ids() is not None and run.get('storeId') not in local_ids():
+            run = None
+        return error_response(str(error), error.code, data={'run': run})
 
 
 @online_product_bp.route('/online-products/<int:item_id>/sync', methods=['POST'])
@@ -701,6 +709,7 @@ def sync_single_online_product(item_id):
         return error_response("该商品无 Ozon 商品 ID，无法同步", 400)
 
     store_id = item.get('storeId')
+    g.audit_store = store_id
     client_id, api_key, store_name, store_pk = _get_store_info(store_id)
     if not client_id:
         return error_response("未配置 Ozon API 凭证", 401)
@@ -817,6 +826,8 @@ def update_online_product_price(item_id):
         return error_response("该商品无 Ozon offer_id，无法更新价格", 400)
 
     store_id = item.get('storeId')
+    g.audit_store = store_id
+    g.audit_detail = f"售价 {item.get('price')} → {price_val}"
     client_id, api_key, _, _ = _get_store_info(store_id)
     if not client_id:
         return error_response("未配置 Ozon API 凭证", 401)
@@ -857,6 +868,9 @@ def update_online_product_stock(item_id):
         return error_response("在线商品不存在", 404)
 
     store_id = item.get('storeId')
+    g.audit_store = store_id
+    if type(data.get('stock')) is int:
+        g.audit_detail = f"目标库存 {data['stock']}"
     client_id, api_key, _, _ = _get_store_info(store_id)
     if not client_id:
         return error_response("未配置 Ozon API 凭证", 401)

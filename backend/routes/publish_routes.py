@@ -2,7 +2,7 @@
 发布任务相关 API 路由
 提供发布任务的提交、状态查询等接口
 """
-from flask import Blueprint, request
+from flask import Blueprint, request, g
 from models.product import Product, PublishTask
 from services.publish_service import PublishService
 from utils.response import success_response, error_response, handle_errors
@@ -35,6 +35,8 @@ def submit_publish():
     if not store_id:
         return error_response('请选择要发布到的 Ozon 店铺')
 
+    g.audit_target = f'平台店铺 {store_id} · {len(product_ids)} 件商品'
+    g.audit_detail = '、'.join(product_ids[:10])
     tasks = []
     invalid_ids = []
     for pid in product_ids:

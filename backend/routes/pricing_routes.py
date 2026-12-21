@@ -10,7 +10,7 @@
 - PUT  /api/categories/<id>/commission     更新类目佣金率
 - GET  /api/pricing/history                定价历史记录
 """
-from flask import Blueprint, request
+from flask import Blueprint, request, g
 from services.pricing_service import (
     calculate_price, calculate_profit, save_pricing_history, list_pricing_history,
     _get_pricing_config, update_pricing_config,
@@ -184,6 +184,12 @@ def update_pricing_config_route():
     data = request.get_json()
     if not data:
         return error_response("请求体不能为空")
+
+    # 扩展仅能保存测算弹窗里的高级参数，不允许从这里修改系统汇率或默认币种。
+    if g.get('scope') == 'extension' and (not isinstance(data, dict) or set(data) - {
+        'profitMargin', 'vatRate', 'individualTaxRate', 'returnRate', 'lossRate', 'packagingFee', 'otherCost',
+    }):
+        return error_response('扩展只能保存测算高级参数', 403)
 
     # 字段名转换（前端驼峰 → 数据库下划线）
     field_map = {

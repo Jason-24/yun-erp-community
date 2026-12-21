@@ -17,7 +17,7 @@
         <span class="shortcut-tip">{{ attrLoading ? '正在加载类目属性…' : 'Ctrl+S 暂存' }}</span>
         <el-button size="small" :disabled="attrLoading" :loading="saving" @click="saveDraft(false)">暂存草稿</el-button>
         <el-button type="primary" size="small" :disabled="attrLoading" :loading="saving" @click="saveDraft(true)">保存并关闭</el-button>
-        <el-button type="success" size="small" :disabled="attrLoading" :loading="saving" @click="openPublish">保存并上架</el-button>
+        <el-button v-if="session.can('publish.submit')" type="success" size="small" :disabled="attrLoading" :loading="saving" @click="openPublish">保存并上架</el-button>
       </div>
     </div>
 
@@ -558,7 +558,7 @@
     </el-drawer>
 
     <!-- Publish Store Selector Dialog -->
-    <el-dialog v-model="publishDialogVisible" title="保存并上架到 Ozon" width="440px">
+    <el-dialog v-if="session.can('publish.submit')" v-model="publishDialogVisible" title="保存并上架到 Ozon" width="440px">
       <el-form label-width="88px">
         <el-form-item label="目标店铺" required>
           <el-select v-model="publishStoreId" placeholder="请选择店铺" style="width: 100%">
@@ -593,6 +593,7 @@ import { ElMessage } from 'element-plus'
 import { ArrowLeft, Plus } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import { imagePreviewUrl } from '@/api/client'
+import { useSessionStore } from '@/stores/session'
 import { useAppStore } from '@/stores/app'
 import CategoryDrawer from '@/components/CategoryDrawer.vue'
 
@@ -601,6 +602,7 @@ defineOptions({ name: 'ProductEditor' })
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
+const session = useSessionStore()
 
 // useRoute is shared by every cached editor. Keep this tab bound to its own record.
 const productId = String(route.params.id || '')
@@ -1173,6 +1175,8 @@ function buildPayload() {
   const firstSku = form.skus[0]
   return {
     ...base,
+    store: undefined,
+    storeId: undefined,
     title: form.title.trim(),
     description: form.description.trim(),
     richContent: form.richContent.trim(),

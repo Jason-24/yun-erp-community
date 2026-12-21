@@ -1,7 +1,8 @@
-import { computed, inject, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { useSessionStore } from '@/stores/session'
 
 export function useProductListLayout() {
-  const demo = inject('demo', ref(false))
+  const session = useSessionStore()
   const desktop = window.matchMedia('(min-width: 1160px)')
   const phone = window.matchMedia('(max-width: 740px)')
   const wide = ref(desktop.matches)
@@ -16,5 +17,5 @@ export function useProductListLayout() {
     desktop.removeEventListener('change', onResize)
     phone.removeEventListener('change', onResize)
   })
-  return { demo, wide, compactList: computed(() => demo.value && mobile.value) }
+  return { session, wide, compactList: computed(() => session.readOnly && mobile.value) }
 }

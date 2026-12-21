@@ -10,7 +10,7 @@
     </header>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" />
-    <div v-loading="loading" class="metrics">
+    <div v-if="cards.length" v-loading="loading" class="metrics">
       <button v-for="card in cards" :key="card.key" class="metric" :class="card.key"
         @click="router.push(card.to)">
         <span class="metric-label"><el-icon><component :is="card.icon" /></el-icon><span>{{ card.label }}</span></span>
@@ -45,15 +45,15 @@
               <span class="reason" :class="{ attention: item.status === 'attention' }">
                 <span :title="item.reason">{{ item.reason }}</span>
               </span>
-              <span class="action">{{ demo && item.kind === 'product' ? '查看详情' : item.action }}<el-icon><ArrowRight /></el-icon></span>
+              <span class="action">{{ readOnly && item.kind === 'product' ? '查看详情' : item.action }}<el-icon><ArrowRight /></el-icon></span>
             </button>
           </div>
         </div>
         <p v-if="!loading && !visibleTodos.length" class="empty">{{ error ? '暂时无法读取待办' : attentionOnly ? '暂无需要处理的异常' : '暂无待处理事项' }}</p>
         <footer v-if="todoTotal > todos.length">仅展示优先级最高的 {{ todos.length }} 项，更多请查看采集箱和上架记录。</footer>
         <div class="quick-grid">
-          <button @click="router.push('/collect?keyword=')"><el-icon><Box /></el-icon>进入采集箱</button>
-          <button @click="router.push('/publish?keyword=')"><el-icon><Document /></el-icon>查看上架记录</button>
+          <button v-if="session.can('products.read')" @click="router.push('/collect?keyword=')"><el-icon><Box /></el-icon>进入采集箱</button>
+          <button v-if="session.can('publish.read')" @click="router.push('/publish?keyword=')"><el-icon><Document /></el-icon>查看上架记录</button>
         </div>
       </section>
 
@@ -90,7 +90,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onActivated, ref } from 'vue'
+import { computed, onActivated, ref } from 'vue'
+import { useSessionStore } from '@/stores/session'
 import { useRouter } from 'vue-router'
 import {
   ArrowRight, ArrowDown, TopRight, Box, Clock, Document, Goods, Monitor, Refresh, TakeawayBox,
@@ -103,7 +104,8 @@ import { displayTime } from '@/composables/workbenchTime'
 defineOptions({ name: 'Home' })
 
 const router = useRouter()
-const demo = inject('demo', ref(false))
+const session = useSessionStore()
+const readOnly = computed(() => !session.can('products.write'))
 const loading = ref(false)
 const error = ref('')
 const updated = ref('')
@@ -143,7 +145,7 @@ const definitions = [
   { key:'published', label:'已上架', icon:Goods, to:'/online-products?keyword=' },
   { key:'failedPublish', label:'发布异常', icon:Warning, to:'/publish?status=attention' },
 ]
-const cards = computed(() => definitions.map(card => {
+const cards = computed(() => definitions.filter(card => session.canVisit(router.resolve(card.to).meta)).map(card => {
   const m = metrics.value.find(item => item.key === card.key)
   return { ...card, value:m ? m.value.toLocaleString('zh-CN') : '—' }
 }))
@@ -176,7 +178,7 @@ async function loadData() {
 function openItem(item: WorkItem) {
   if (item.kind === 'record' || item.type === 'publish') {
     router.push({ path:'/publish', query:{ keyword:String(item.id) } })
-  } else if (demo.value) {
+  } else if (readOnly.value) {
     router.push({ path:'/collect', query:{ product:String(item.id), keyword:'' } })
   } else {
     router.push('/collect/edit/' + encodeURIComponent(item.id))

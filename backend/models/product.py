@@ -9,6 +9,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from db import get_connection, query
 from models.business_store import write_record
+from utils.store_scope import business_filter, product_filter
 
 
 class BaseModel:
@@ -27,8 +28,10 @@ class BaseModel:
     @classmethod
     def find_all(cls, filters=None):
         # Preserve legacy insertion order and exact Python filter semantics.
+        scope, args = business_filter(cls.TABLE)
+        where = ' WHERE ' + scope if scope else ''
         items = [json.loads(row['data']) for row in query(
-            f'SELECT data FROM {cls.TABLE} ORDER BY rowid')]
+            f'SELECT data FROM {cls.TABLE}{where} ORDER BY rowid', args)]
         if filters:
             for key, value in filters.items():
                 if value is not None and value != '':
@@ -37,7 +40,9 @@ class BaseModel:
 
     @classmethod
     def find_by_id(cls, item_id):
-        row = query(f'SELECT data FROM {cls.TABLE} WHERE id = ?', (item_id,), one=True)
+        scope, args = business_filter(cls.TABLE)
+        row = query(f'SELECT data FROM {cls.TABLE} WHERE id = ?' + (' AND ' + scope if scope else ''),
+                    [item_id, *args], one=True)
         return json.loads(row['data']) if row else None
 
     @classmethod
@@ -58,7 +63,9 @@ class BaseModel:
         try:
             # Lock before reading so parallel updates cannot overwrite each other's fields.
             conn.execute('BEGIN IMMEDIATE')
-            row = conn.execute(f'SELECT data FROM {cls.TABLE} WHERE id = ?', (item_id,)).fetchone()
+            scope, args = business_filter(cls.TABLE)
+            row = conn.execute(f'SELECT data FROM {cls.TABLE} WHERE id = ?' + (' AND ' + scope if scope else ''),
+                               [item_id, *args]).fetchone()
             if not row:
                 conn.rollback()
                 return None
@@ -78,7 +85,9 @@ class BaseModel:
         conn = get_connection()
         try:
             with conn:
-                return conn.execute(f'DELETE FROM {cls.TABLE} WHERE id = ?', (item_id,)).rowcount > 0
+                scope, args = business_filter(cls.TABLE)
+                return conn.execute(f'DELETE FROM {cls.TABLE} WHERE id = ?' + (' AND ' + scope if scope else ''),
+                                    [item_id, *args]).rowcount > 0
         finally:
             conn.close()
 
@@ -94,11 +103,12 @@ class Product(BaseModel):
     TABLE = 'products'
 
     @classmethod
-    def find_page(cls, page, size, *, status='', group='', keyword='', view='', created_date=''):
+    def find_page(cls, page, size, *, status='', group='', keyword='', view='', created_date='', store_id=''):
         """Filter and page before decoding the nested SKU and image data."""
         from utils import workbench_filters
 
-        where, args = [], []
+        scope, args = product_filter(store_id)
+        where = [scope] if scope else []
         if status:
             where.append("status = ? AND json_extract(data, '$.status') = ?")
             args.extend([status, status])
@@ -195,7 +205,7 @@ class Product(BaseModel):
         return super().create(defaults)
 
     @classmethod
-    def get_status_stats(cls):
+    def get_status_stats(cls, store_id=''):
         """Aggregate in SQLite without decoding every product's images/SKUs in Python."""
         stats = {
             "unpublished": 0,
@@ -205,20 +215,21 @@ class Product(BaseModel):
         # Missing status defaults to unpublished; explicit JSON null remains
         # uncounted, matching the original Python predicate and legacy records.
         # Damaged/non-object legacy rows must not prevent index creation/writes.
+        scope, args = product_filter(store_id)
         rows = query("""SELECT CASE WHEN json_valid(data) THEN
                                    CASE WHEN json_type(data) != 'object' THEN NULL
                                         WHEN json_type(data, '$.status') IS NULL
                                         THEN 'unpublished' ELSE json_extract(data, '$.status') END
                               END AS status,
                                COUNT(*) AS total
-                        FROM products GROUP BY 1""")
+                        FROM products """ + ('WHERE ' + scope if scope else '') + " GROUP BY 1", args)
         for row in rows:
             if row['status'] in stats:
                 stats[row['status']] = row['total']
         return stats
 
     @classmethod
-    def find_by_original_url(cls, url):
+    def find_by_original_url(cls, url, store_id=None):
         """通过源 URL 查找商品（用于已发布回查）
 
         匹配规则：
@@ -230,6 +241,8 @@ class Product(BaseModel):
             return None
         url_base = url.split('?')[0].split('#')[0].rstrip('/')
         for item in cls.find_all():
+            if store_id and str(item.get('storeId') or '') != str(store_id):
+                continue
             item_url = item.get('originalUrl', '') or item.get('url', '')
             if item_url and (item_url == url or
                     item_url.split('?')[0].split('#')[0].rstrip('/') == url_base):
@@ -237,11 +250,13 @@ class Product(BaseModel):
         return None
 
     @classmethod
-    def find_by_sku(cls, sku):
+    def find_by_sku(cls, sku, store_id=None):
         """通过源 SKU 查找商品（用于已发布回查）"""
         if not sku:
             return None
         for item in cls.find_all():
+            if store_id and str(item.get('storeId') or '') != str(store_id):
+                continue
             if item.get('sku') == sku or item.get('productId') == sku:
                 return item
             for entry in item.get('skuList') or []:

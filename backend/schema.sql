@@ -1,5 +1,5 @@
 -- Yun-ERP 数据库 Schema
--- 账户表 + 店铺管理表
+-- 账户表 + 店铺管理表，社区版增加只读角色
 
 -- 原 JSON 数据导入记录：即使业务记录全部删除，也不重新导入旧文件。
 CREATE TABLE IF NOT EXISTS json_data_migrations (
@@ -14,13 +14,38 @@ CREATE TABLE IF NOT EXISTS app_settings (
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS custom_roles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    permissions TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS operation_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    account_id INTEGER,
+    username TEXT NOT NULL,
+    role TEXT NOT NULL,
+    source TEXT NOT NULL,
+    action TEXT NOT NULL,
+    method TEXT NOT NULL,
+    route TEXT NOT NULL,
+    target TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    status INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_operation_logs_actor ON operation_logs(username, id DESC);
+CREATE INDEX IF NOT EXISTS idx_operation_logs_time ON operation_logs(created_at);
+
 -- ===== 账户表 =====
 CREATE TABLE IF NOT EXISTS accounts (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     username        TEXT    NOT NULL UNIQUE,
     nickname        TEXT    NOT NULL DEFAULT '',
     password_hash   TEXT    NOT NULL,
-    role            TEXT    NOT NULL DEFAULT 'operator' CHECK(role IN ('admin', 'operator')),
+    role            TEXT    NOT NULL DEFAULT 'operator' CHECK(role IN ('admin', 'operator', 'viewer')),
+    custom_role_id  INTEGER REFERENCES custom_roles(id) ON DELETE RESTRICT,
+    store_ids       TEXT,  -- NULL 表示全部店铺，JSON 数组使用本地主键，[] 不授权任何店铺
     status          TEXT    NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'disabled')),
     last_login_at   TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now')),

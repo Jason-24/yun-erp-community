@@ -21,7 +21,7 @@
         <el-button type="primary" plain @click="loadStats">查询本地快照</el-button>
       </div>
       <div style="display: flex; align-items: center; gap: 8px">
-        <el-button type="primary" :loading="syncing" :icon="Refresh" @click="syncSales">
+        <el-button v-if="session.can('sales.sync')" type="primary" :loading="syncing" :icon="Refresh" @click="syncSales">
           从 Ozon 同步销量
         </el-button>
       </div>
@@ -38,7 +38,7 @@
       <div class="erp-toolbar">
         <strong>{{ appStore.activeStoreId ? '每日销售明细' : '各店铺销售概览' }}</strong>
         <span style="font-size: 12px; color: var(--erp-text-muted)">
-          店铺：{{ appStore.activeStore?.alias || '全部店铺' }} · 仅读取本地已同步快照，需更新请点右上角同步
+          店铺 {{ appStore.activeStore?.alias || '全部店铺' }} · 仅读取本地已同步快照
         </span>
       </div>
       <div class="erp-table-wrap" v-loading="loading">
@@ -78,10 +78,12 @@ import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import { useAppStore } from '@/stores/app'
+import { useSessionStore } from '@/stores/session'
 
 defineOptions({ name: 'Sales' })
 
 const appStore = useAppStore()
+const session = useSessionStore()
 const loading = ref(false)
 const syncing = ref(false)
 const preset = ref('30')

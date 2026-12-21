@@ -44,7 +44,10 @@ if __name__=='__main__':
 
         @app.route('/api/user/info')
         def user_info():
-            return {'code': 200, 'data': {'isLoggedIn': True, 'demo': False, 'needsSetup': False}}
+            from routes.access_policy import permissions_for
+            return {'code': 200, 'data': {'isLoggedIn': True, 'demo': False, 'needsSetup': False,
+                    'user': {'id': 1, 'username': 'admin', 'role': 'admin'},
+                    'permissions': permissions_for('admin', False)}}
 
         @app.route('/api/stores')
         def stores():return {'code':200,'data':{'list':[]}}

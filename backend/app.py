@@ -119,6 +119,10 @@ def create_app(config_class=Config):
     register_blueprints(app)
 
     if not config_class.DEMO_MODE:
+        from routes.audit_routes import audit_bp, log_operation
+        app.register_blueprint(audit_bp, url_prefix='/api')
+        app.after_request(log_operation)
+
         # 启动定时任务调度器（debug reloader 父进程不启动，避免重复调度）
         if os.environ.get('WERKZEUG_RUN_MAIN') == 'true' or os.environ.get('FLASK_DEBUG') != '1':
             try:

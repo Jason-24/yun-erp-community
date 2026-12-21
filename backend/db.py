@@ -1,6 +1,6 @@
 """
 Yun-ERP - 数据库初始化与管理模块
-基于 SQLite，提供连接管理、表初始化、迁移支持
+基于 SQLite，提供连接管理、表初始化、迁移支持（含本地账号角色升级）
 """
 import os
 import sqlite3
@@ -74,6 +74,12 @@ def init_db():
 
 def _run_migrations(conn):
     """执行增量数据库迁移（幂等：列已存在时跳过）"""
+    _migrate_account_roles(conn)
+    columns = {row['name'] for row in conn.execute('PRAGMA table_info(accounts)')}
+    if 'custom_role_id' not in columns:
+        conn.execute('ALTER TABLE accounts ADD COLUMN custom_role_id INTEGER REFERENCES custom_roles(id) ON DELETE RESTRICT')
+    if 'store_ids' not in columns:
+        conn.execute('ALTER TABLE accounts ADD COLUMN store_ids TEXT')
     pricing_cols={row['name'] for row in conn.execute('PRAGMA table_info(pricing_config)')}
     if 'exchange_rate_updated_at' not in pricing_cols:
         conn.execute('ALTER TABLE pricing_config ADD COLUMN exchange_rate_updated_at TEXT')
@@ -160,6 +166,45 @@ def _run_migrations(conn):
         conn.execute("ALTER TABLE job_configs ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
 
     conn.commit()
+
+
+def _migrate_account_roles(conn):
+    """扩展旧版角色约束，保留账号 ID 和店铺关联。旧版运营账号原本不能登录。"""
+    row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='accounts'").fetchone()
+    if not row or "'viewer'" in row[0]:
+        return
+
+    # stores.account_id 有 ON DELETE CASCADE，重建父表时必须在事务外临时关闭外键。
+    conn.execute("PRAGMA foreign_keys=OFF")
+    try:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("""
+                CREATE TABLE accounts_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL UNIQUE,
+                    nickname TEXT NOT NULL DEFAULT '',
+                    password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'operator' CHECK(role IN ('admin', 'operator', 'viewer')),
+                    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'disabled')),
+                    last_login_at TEXT,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+            """)
+            conn.execute("""
+                INSERT INTO accounts_new
+                SELECT id, username, nickname, password_hash, role,
+                       CASE WHEN role='admin' THEN status ELSE 'disabled' END,
+                       last_login_at, created_at, updated_at FROM accounts
+            """)
+            conn.execute("DROP TABLE accounts")
+            conn.execute("ALTER TABLE accounts_new RENAME TO accounts")
+            conn.execute("CREATE UNIQUE INDEX idx_accounts_username ON accounts(username)")
+            if conn.execute("PRAGMA foreign_key_check(stores)").fetchone():
+                raise sqlite3.IntegrityError("账号升级失败，店铺关联无效")
+    finally:
+        conn.execute("PRAGMA foreign_keys=ON")
 
 
 def _migrate_job_logs_status(conn):

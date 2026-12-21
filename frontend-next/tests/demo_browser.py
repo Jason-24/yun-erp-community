@@ -84,6 +84,14 @@ def run(page, origin):
     expect(page.locator('.erp-status-tab').first).to_contain_text('全部在线')
     expect(page.get_by_role('button', name='同步店铺商品')).to_have_count(0)
     expect(page.get_by_text('售价（点击快改）')).to_have_count(0)
+    page.get_by_role('menuitem', name='店铺管理').click()
+    expect(page.get_by_text('Ozon 店铺列表')).to_be_visible()
+    expect(page.get_by_role('button', name='添加店铺')).to_have_count(0)
+    page.get_by_role('menuitem', name='仓库管理').click()
+    expect(page.get_by_text('Ozon 店铺仓库')).to_be_visible()
+    expect(page.get_by_role('button', name='从 Ozon 同步仓库')).to_have_count(0)
+    page.goto(origin + '/#/accounts')
+    expect(page).to_have_url(origin + '/#/home')
     assert page.request.post(origin + '/api/auth/extension').status == 403
     assert page.request.post(origin + '/api/publish', data={}).status == 403
     assert not errors, errors

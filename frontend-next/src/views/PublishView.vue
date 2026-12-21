@@ -38,10 +38,11 @@
           <el-button @click="handleSearch">查询</el-button>
           <el-button text :disabled="!query.status && !query.keyword" @click="resetFilters">重置</el-button>
         </div>
-        <div v-if="!demo && selectedIds.length" class="erp-toolbar-right">
+        <div v-if="selectedIds.length" class="erp-toolbar-right">
           <el-button
             type="primary"
             plain
+            v-if="canSubmit"
             @click="handleBatchSubmit"
           >
             批量重提 ({{ selectedIds.length }})
@@ -49,6 +50,7 @@
           <el-button
             type="danger"
             plain
+            v-if="canDelete"
             @click="handleBatchDelete"
           >
             批量删除
@@ -61,7 +63,7 @@
           <article v-for="row in rows" :key="row.id">
             <ProductThumb v-if="appStore.productPhotos" :src="row.image" />
             <div>
-              <button class="erp-prod-title" :disabled="!row.productId" @click="openProduct(row.productId)">{{ row.title || '未命名商品' }}</button>
+              <button class="erp-prod-title" :disabled="!row.productId || !session.can('products.read')" @click="openProduct(row.productId)">{{ row.title || '未命名商品' }}</button>
               <small>{{ [row.storeName, row.offerId, displayTime(row.updatedAt || row.createdAt)].filter(Boolean).join(' · ') }}</small>
             </div>
             <el-tag :type="statusType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
@@ -70,13 +72,13 @@
           <p v-if="!loading && !rows.length">暂无上架记录</p>
         </div>
         <el-table v-else :data="rows" height="100%" row-key="id" @selection-change="onSelectionChange">
-          <el-table-column v-if="!demo" type="selection" width="42" align="center" :fixed="wide" />
+          <el-table-column v-if="canSubmit || canDelete" type="selection" width="42" align="center" :fixed="wide" />
           <el-table-column label="商品信息" min-width="290" :fixed="wide">
             <template #default="{ row }">
               <div class="erp-prod-cell">
                 <ProductThumb v-if="appStore.productPhotos" :src="row.image" />
                 <div class="erp-prod-info">
-                  <button class="erp-prod-title" :disabled="!row.productId" @click="openProduct(row.productId)">
+                  <button class="erp-prod-title" :disabled="!row.productId || !session.can('products.read')" @click="openProduct(row.productId)">
                     {{ row.title || '未命名商品' }}
                   </button>
                   <div class="erp-prod-meta">
@@ -121,14 +123,14 @@
             </template>
           </el-table-column>
 
-          <el-table-column v-if="!demo" label="操作" width="210" :fixed="wide ? 'right' : false" align="center">
+          <el-table-column v-if="canSubmit || canDelete || session.can('products.write')" label="操作" width="210" :fixed="wide ? 'right' : false" align="center">
             <template #default="{ row }">
-              <el-button v-if="row.productId" link type="primary" @click="router.push(`/collect/edit/${row.productId}`)">
+              <el-button v-if="row.productId && session.can('products.write')" link type="primary" @click="router.push(`/collect/edit/${row.productId}`)">
                 改资料
               </el-button>
-              <el-button link type="primary" @click="handleRefresh(row.id)">复核</el-button>
-              <el-button link type="success" @click="handleSubmit(row.id)">重提</el-button>
-              <el-popconfirm title="确定删除该条上架记录？" @confirm="handleDelete(row.id)">
+              <el-button v-if="canSubmit" link type="primary" @click="handleRefresh(row.id)">复核</el-button>
+              <el-button v-if="canSubmit" link type="success" @click="handleSubmit(row.id)">重提</el-button>
+              <el-popconfirm v-if="canDelete" title="确定删除该条上架记录？" @confirm="handleDelete(row.id)">
                 <template #reference>
                   <el-button link type="danger">删除</el-button>
                 </template>
@@ -172,9 +174,11 @@ import { useAppStore } from '@/stores/app'
 defineOptions({ name: 'Publish' })
 
 const router = useRouter()
-const { demo, wide, compactList } = useProductListLayout()
+const { session, wide, compactList } = useProductListLayout()
+const canSubmit = computed(() => session.can('publish.submit'))
+const canDelete = computed(() => session.can('publish.delete'))
 function openProduct(id: string) {
-  if (demo.value) router.push({ path:'/collect', query:{ product:id, keyword:'' } })
+  if (!session.can('products.write')) router.push({ path:'/collect', query:{ product:id, keyword:'' } })
   else router.push('/collect/edit/' + encodeURIComponent(id))
 }
 const appStore = useAppStore()
@@ -220,7 +224,7 @@ function statusType(s?: string): any {
 const { rows, total, stats, loading, applyFilters: handleSearch, load: loadRecords } = usePagedList(
   query,
   async (signal, storeId) => [await erpApi.getPublishRecords({ ...query, storeId }, signal)],
-  () => appStore.activeStoreId,
+  () => appStore.activeStorePk === null ? null : appStore.activeStoreId,
 )
 
 function switchStatus(v: string) {

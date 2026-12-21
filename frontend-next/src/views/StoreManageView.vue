@@ -8,7 +8,7 @@
         </div>
         <div class="erp-toolbar-right">
           <el-button :icon="Refresh" @click="loadStores">刷新</el-button>
-          <el-button type="primary" :icon="Plus" @click="openDialog()">添加店铺</el-button>
+          <el-button v-if="session.canManage" type="primary" :icon="Plus" @click="openDialog()">添加店铺</el-button>
         </div>
       </div>
 
@@ -26,16 +26,16 @@
             </template>
           </el-table-column>
           <el-table-column prop="store_group" label="分组" width="130">
-            <template #default="{ row }">{{ row.store_group || '未分组' }}</template>
+            <template #default="{ row }">{{ row.storeGroup || row.store_group || '未分组' }}</template>
           </el-table-column>
           <el-table-column label="授权状态" width="110" align="center">
             <template #default="{ row }">
-              <el-tag :type="row.auth_status === 'active' ? 'success' : 'danger'" size="small">
-                {{ row.auth_status === 'active' ? '已授权' : '未授权/异常' }}
+              <el-tag :type="(row.authStatus || row.auth_status) === 'active' ? 'success' : 'danger'" size="small">
+                {{ (row.authStatus || row.auth_status) === 'active' ? '已授权' : '未授权/异常' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="200" fixed="right" align="center">
+          <el-table-column v-if="session.canManage" label="操作" width="200" fixed="right" align="center">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDialog(row)">编辑</el-button>
               <el-button link type="success" @click="refreshAuth(row.id)">验权</el-button>
@@ -50,7 +50,7 @@
       </div>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑店铺' : '添加 Ozon 店铺'" width="480px">
+    <el-dialog v-if="session.canManage" v-model="dialogVisible" :title="form.id ? '编辑店铺' : '添加 Ozon 店铺'" width="480px">
       <el-form :model="form" label-width="100px">
         <el-form-item label="店铺别名" required>
           <el-input v-model="form.alias" placeholder="如：Ozon 跨境主店" />
@@ -86,10 +86,12 @@ import { ElMessage } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import { useAppStore } from '@/stores/app'
+import { useSessionStore } from '@/stores/session'
 
 defineOptions({ name: 'StoreManage' })
 
 const appStore = useAppStore()
+const session = useSessionStore()
 const loading = ref(false)
 const saving = ref(false)
 const stores = ref<any[]>([])
@@ -121,7 +123,7 @@ async function loadStores() {
     const res = await erpApi.getStores()
     if (res.code === 200) {
       stores.value = res.data?.list || []
-      appStore.stores = stores.value
+      appStore.setStores(stores.value)
     }
   } finally {
     loading.value = false
@@ -134,7 +136,7 @@ function openDialog(row?: any) {
   form.clientId = row?.store_id || ''
   form.apiKey = ''
   form.currency = row?.currency || 'CNY'
-  form.group = row?.store_group || ''
+  form.group = row?.storeGroup || row?.store_group || ''
   dialogVisible.value = true
 }
 

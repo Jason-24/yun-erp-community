@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from models.product import PublishTask, Product, PublishRecord
 from db import get_connection
+from utils.store_scope import business_filter
 from models.business_store import write_record
 from services.ozon_api import (
     import_products, get_import_info, get_attribute_values_full,
@@ -866,7 +867,9 @@ class PublishService:
         conn = get_connection()
         try:
             conn.execute('BEGIN IMMEDIATE')
-            row = conn.execute('SELECT data FROM products WHERE id=?', (product_id,)).fetchone()
+            scope, args = business_filter('products')
+            row = conn.execute('SELECT data FROM products WHERE id=?' + (' AND ' + scope if scope else ''),
+                               [product_id, *args]).fetchone()
             if not row:
                 raise ValueError(f'商品不存在: {product_id}')
             product = json.loads(row['data'])
@@ -962,7 +965,9 @@ class PublishService:
             ).fetchone()
             if active:
                 raise ValueError('该商品已有发布任务正在执行，请等待任务结束')
-            row = conn.execute('SELECT data FROM products WHERE id=?', (product_id,)).fetchone()
+            scope, args = business_filter('products')
+            row = conn.execute('SELECT data FROM products WHERE id=?' + (' AND ' + scope if scope else ''),
+                               [product_id, *args]).fetchone()
             if not row:
                 raise ValueError(f'商品不存在: {product_id}')
             product = json.loads(row['data'])

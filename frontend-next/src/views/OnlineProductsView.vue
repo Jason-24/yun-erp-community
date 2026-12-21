@@ -20,7 +20,7 @@
 
         <div class="list-actions">
           <ListDisplay />
-          <el-button v-if="demo" :icon="Refresh" :loading="loading" @click="loadList">刷新</el-button>
+          <el-button v-if="!canSync" :icon="Refresh" :loading="loading" @click="loadList">刷新</el-button>
           <el-button v-else type="primary" :icon="Refresh" :loading="syncing" @click="triggerSync">
             同步店铺商品
           </el-button>
@@ -42,7 +42,7 @@
           <el-button @click="handleSearch">查询</el-button>
           <el-button text :disabled="!query.status && !query.keyword" @click="resetFilters">重置</el-button>
         </div>
-        <div v-if="!demo" class="erp-toolbar-right">
+        <div v-if="!session.readOnly" class="erp-toolbar-right">
           <span style="font-size: 12px; color: var(--erp-text-muted)">
             当前店铺：<strong>{{ appStore.activeStore?.alias || '全部店铺' }}</strong>
           </span>
@@ -88,9 +88,9 @@
             </template>
           </el-table-column>
 
-          <el-table-column :label="demo ? '售价' : '售价（点击快改）'" width="145" align="right">
+          <el-table-column :label="!canPrice ? '售价' : '售价（点击快改）'" width="145" align="right">
             <template #default="{ row }">
-              <span v-if="demo" class="mono">{{ currencySymbol(row.currency || 'RUB') }}{{ Number(row.price || 0).toLocaleString() }}</span>
+              <span v-if="!canPrice" class="mono">{{ currencySymbol(row.currency || 'RUB') }}{{ Number(row.price || 0).toLocaleString() }}</span>
               <el-popover v-else placement="top" :width="220" trigger="click">
                 <template #reference>
                   <el-button link type="primary" class="mono">
@@ -106,9 +106,9 @@
             </template>
           </el-table-column>
 
-          <el-table-column :label="demo ? '库存' : '库存（点击快改）'" width="110" align="right">
+          <el-table-column :label="!canStock ? '库存' : '库存（点击快改）'" width="110" align="right">
             <template #default="{ row }">
-              <span v-if="demo" class="mono">{{ row.stock ?? '—' }}</span>
+              <span v-if="!canStock" class="mono">{{ row.stock ?? '—' }}</span>
               <el-button v-else link type="primary" class="mono" @click="openStock(row)">{{ row.stock ?? '—' }}</el-button>
             </template>
           </el-table-column>
@@ -122,10 +122,10 @@
             </template>
           </el-table-column>
 
-          <el-table-column v-if="!demo" label="操作" width="140" :fixed="wide ? 'right' : false" align="center">
+          <el-table-column v-if="canSync || canDelete" label="操作" width="140" :fixed="wide ? 'right' : false" align="center">
             <template #default="{ row }">
-              <el-button link type="primary" @click="syncSingle(row.id)">单条同步</el-button>
-              <el-popconfirm title="仅从本地移除，不影响 Ozon 线上商品？" @confirm="removeItem(row.id)">
+              <el-button v-if="canSync" link type="primary" @click="syncSingle(row.id)">单条同步</el-button>
+              <el-popconfirm v-if="canDelete" title="仅从本地移除，不影响 Ozon 线上商品？" @confirm="removeItem(row.id)">
                 <template #reference>
                   <el-button link type="danger">移除</el-button>
                 </template>
@@ -149,7 +149,7 @@
         />
       </div>
     </div>
-    <el-dialog v-model="stockVisible" title="修改仓库库存" width="460px" destroy-on-close
+    <el-dialog v-if="canStock" v-model="stockVisible" title="修改仓库库存" width="460px" destroy-on-close
       :close-on-click-modal="false" :show-close="!pushingStock" :close-on-press-escape="!pushingStock">
       <el-form v-loading="readingStock" label-width="92px" @submit.prevent>
         <el-form-item label="商品">{{ stockRow?.title }} · {{ stockRow?.ozonOfferId || stockRow?.sku }}</el-form-item>
@@ -189,7 +189,11 @@ import { useAppStore } from '@/stores/app'
 
 defineOptions({ name: 'OnlineProducts' })
 
-const { demo, wide, compactList } = useProductListLayout()
+const { session, wide, compactList } = useProductListLayout()
+const canSync = computed(() => session.can('online.sync'))
+const canPrice = computed(() => session.can('online.price'))
+const canStock = computed(() => session.can('online.stock'))
+const canDelete = computed(() => session.can('online.delete'))
 const appStore = useAppStore()
 
 const syncing = ref(false)

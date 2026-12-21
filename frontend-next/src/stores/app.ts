@@ -72,11 +72,14 @@ export const useAppStore = defineStore('app', {
       localStorage.setItem('yunerp_next_store', this.activeStoreId)
     },
 
+    setStores(stores: StoreOption[]) {
+      this.stores = stores
+      if (this.activeStoreId && !this.activeStore) this.setActiveStore('')
+    },
+
     async loadStores() {
       const res = await erpApi.getStores()
-      if (res.code === 200) {
-        this.stores = res.data?.list || []
-      }
+      if (res.code === 200) this.setStores(res.data?.list || [])
     },
 
     addTab(tab: VisitedTab) {

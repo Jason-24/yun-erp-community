@@ -1,6 +1,6 @@
 """GET reads local data only; the manual POST is the sole Ozon analytics entrypoint."""
 from datetime import timedelta
-from flask import Blueprint, request
+from flask import Blueprint, request, g
 from models.account import Store
 from services.sales_service import (
     SalesError, get_store, read_control, read_histories, report_today, sync_sales, validate_range,
@@ -62,6 +62,8 @@ def post_sales_sync():
         if not isinstance(values, dict):
             raise SalesError('请求参数无效')
         store, start, end = _selection(values)
+        g.audit_store = store['id']
+        g.audit_detail = f'{start} 至 {end}'
         snapshot = sync_sales(store, start, end)
         return success_response(data={'snapshot': snapshot, 'control': read_control()}, msg='销售统计已同步')
     except SalesError as error:
