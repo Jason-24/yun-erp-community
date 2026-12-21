@@ -1,0 +1,124 @@
+name: Prepare release assets
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: Numeric ID of an existing release draft targeting a commit SHA
+        required: true
+        type: string
+      run_id:
+        description: Successful main CI run ID for the same commit
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: release-assets-${{ inputs.release_id }}
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify the build and upload missing files to the draft
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ inputs.release_id }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          import hashlib
+          import io
+          import json
+          import os
+          import re
+          import zipfile
+          from urllib.request import Request, urlopen
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          release_id = int(os.environ["RELEASE_ID"])
+          run_id = int(os.environ["RUN_ID"])
+          draft_path = f"releases/{release_id}"
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def request(path, *, binary=False, data=None, mime=None):
+              host = "api.github.com" if data is None else "uploads.github.com"
+              req = Request(f"https://{host}/repos/{repo}/{path}", data=data)
+              # The artifact download redirects to a signed URL on a separate host.
+              req.add_unredirected_header("Authorization", "Bearer " + os.environ["GH_TOKEN"])
+              if mime:
+                  req.add_header("Content-Type", mime)
+              with urlopen(req, timeout=120) as response:
+                  return response.read() if binary else json.load(response)
+
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+
+          draft = request(draft_path)
+          version = draft["tag_name"]
+          commit = draft["target_commitish"]
+          require(draft["draft"] and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Expected a versioned draft")
+          require(re.fullmatch(r"[0-9a-f]{40}", commit), "Set the draft target to a full commit SHA")
+          run = request(f"actions/runs/{run_id}")
+          require(run["head_sha"] == commit and run["conclusion"] == "success"
+                  and run["path"] == ".github/workflows/ci.yml" and run["event"] == "push"
+                  and run["head_branch"] == "main" and run["head_repository"]["full_name"] == repo,
+                  "Choose a successful main build of the draft commit")
+          artifacts = request(f"actions/runs/{run_id}/artifacts")["artifacts"]
+          bundles = [a for a in artifacts if a["name"] == "YunERP-Windows-x64-bundle" and not a["expired"]]
+          require(len(bundles) == 1, "Missing or ambiguous Windows build")
+          artifact = bundles[0]
+          outer = request(f"actions/artifacts/{artifact['id']}/zip", binary=True)
+          require(artifact["digest"] == "sha256:" + sha(outer), "Artifact digest mismatch")
+          with zipfile.ZipFile(io.BytesIO(outer)) as bundle:
+              original = "YunERP-Windows-x64.zip"
+              windows = bundle.read(original)
+              require(bundle.read(original + ".sha256").decode().splitlines() == [f"{sha(windows)}  {original}"],
+                      "Windows checksum mismatch")
+
+          # Repackage the verified extension without running anything from the archive.
+          date = tuple(map(int, run["head_commit"]["timestamp"][:10].split("-"))) + (0, 0, 0)
+          prefix = "YunERP/extension/"
+          output = io.BytesIO()
+          with zipfile.ZipFile(io.BytesIO(windows)) as app, zipfile.ZipFile(output, "w") as ext:
+              paths = {n[len(prefix):]: n for n in app.namelist() if n.startswith(prefix) and not n.endswith("/")}
+              require({"manifest.json", "THIRD_PARTY_NOTICES.txt"} <= paths.keys(), "Missing extension manifest or notices")
+              paths.update({"LICENSE": "YunERP/LICENSE", "NOTICE": "YunERP/NOTICE"})
+              for name, source in sorted(paths.items()):
+                  require(not {"", ".", ".."}.intersection(name.split("/")) and "\\" not in name and ":" not in name,
+                          "Unexpected path in extension")
+                  info = zipfile.ZipInfo(name, date)
+                  info.create_system = 3
+                  info.external_attr = 0o100644 << 16
+                  ext.writestr(info, app.read(source), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+
+          files = {f"YunERP-{version}-Windows-x64.zip": windows,
+                   f"YunERP-Extension-{version}.zip": output.getvalue()}
+          for name, data in list(files.items()):
+              digest = sha(data)
+              print(f"{digest}  {name}", flush=True)
+              require(digest in (draft["body"] or ""), f"Confirm {name} SHA-256 in release notes before uploading")
+              files[name + ".sha256"] = f"{digest}  {name}\n".encode()
+
+          current = request(draft_path)
+          require(current["draft"] and current["target_commitish"] == commit and current["tag_name"] == version
+                  and current["body"] == draft["body"], "Draft changed while preparing assets")
+          assets = {a["name"]: a for a in current["assets"]}
+          for name, asset in assets.items():
+              require(name in files and asset["state"] == "uploaded" and asset["digest"] == "sha256:" + sha(files[name]),
+                      f"Unexpected existing asset {name}")
+          for name, data in files.items():
+              if name not in assets:
+                  mime = "application/zip" if name.endswith(".zip") else "text/plain"
+                  asset = request(f"{draft_path}/assets?name={name}", data=data, mime=mime)
+                  require(asset["state"] == "uploaded" and asset["digest"] == "sha256:" + sha(data),
+                          f"Upload mismatch for {name}")
+              print(f"Verified {name}")

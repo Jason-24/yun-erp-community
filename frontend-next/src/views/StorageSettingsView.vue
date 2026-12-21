@@ -1,0 +1,153 @@
+<template>
+  <div class="erp-page erp-page--scroll" v-loading="loading">
+    <div class="erp-card" style="max-width: 820px">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px">
+        <div>
+          <strong style="font-size: 15px">图片存储与图床设置</strong>
+          <div style="font-size: 12px; color: var(--erp-text-muted); margin-top: 2px">
+            Ozon 要求商品图片为公网可访问 URL；编辑阶段先落本地草稿，发布时自动上传至所选存储
+          </div>
+        </div>
+        <el-tag :type="usage.publishReady ? 'success' : 'warning'" size="small">
+          {{ usage.publishReady ? '可公网发布' : '发布前需配置公网域名/云存储' }}
+        </el-tag>
+      </div>
+
+      <el-alert
+        v-for="(w, i) in usage.warnings || []"
+        :key="i"
+        :title="w"
+        type="warning"
+        show-icon
+        :closable="false"
+        style="margin-bottom: 12px"
+      />
+
+      <el-form :model="form" label-width="130px" size="small">
+        <el-form-item label="存储方式">
+          <el-radio-group v-model="form.storageType">
+            <el-radio-button value="local">本地存储</el-radio-button>
+            <el-radio-button value="qiniu">七牛云 Kodo</el-radio-button>
+            <el-radio-button value="tencent">腾讯云 COS</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+
+        <template v-if="form.storageType === 'local'">
+          <el-form-item label="公网访问域名">
+            <el-input v-model="form.imageBaseUrl" placeholder="如 https://img.yourdomain.com（反向代理到本服务）" />
+          </el-form-item>
+        </template>
+
+        <template v-else-if="form.storageType === 'qiniu'">
+          <el-form-item label="Access Key"><el-input v-model="form.qiniuAccessKey" /></el-form-item>
+          <el-form-item label="Secret Key"><el-input v-model="form.qiniuSecretKey" type="password" show-password placeholder="留空不修改已有密钥" /></el-form-item>
+          <el-form-item label="Bucket 空间名"><el-input v-model="form.qiniuBucket" /></el-form-item>
+          <el-form-item label="外链域名"><el-input v-model="form.qiniuDomain" placeholder="https://cdn.example.com" /></el-form-item>
+        </template>
+
+        <template v-else-if="form.storageType === 'tencent'">
+          <el-form-item label="SecretId"><el-input v-model="form.tencentSecretId" /></el-form-item>
+          <el-form-item label="SecretKey"><el-input v-model="form.tencentSecretKey" type="password" show-password placeholder="留空不修改已有密钥" /></el-form-item>
+          <el-form-item label="Bucket 名称"><el-input v-model="form.tencentBucket" placeholder="example-1250000000" /></el-form-item>
+          <el-form-item label="所属地域 Region"><el-input v-model="form.tencentRegion" placeholder="ap-guangzhou" /></el-form-item>
+          <el-form-item label="自定义域名"><el-input v-model="form.tencentDomain" placeholder="可选：https://cos.example.com" /></el-form-item>
+        </template>
+
+        <el-divider />
+        <el-form-item label="自动压缩图片">
+          <el-switch v-model="form.autoCompress" />
+        </el-form-item>
+        <el-row :gutter="12" v-if="form.autoCompress">
+          <el-col :span="12">
+            <el-form-item label="最大边长 (px)">
+              <el-input-number v-model="form.compressMaxEdge" :min="600" :max="4096" :step="100" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="JPEG 质量">
+              <el-input-number v-model="form.compressQuality" :min="50" :max="100" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-form-item>
+          <el-button type="primary" :loading="saving" @click="saveConfig">保存设置</el-button>
+          <el-button :loading="testing" @click="testConfig">测试存储连接</el-button>
+        </el-form-item>
+      </el-form>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { erpApi } from '@/api/erp'
+
+defineOptions({ name: 'StorageSettings' })
+
+const loading = ref(false)
+const saving = ref(false)
+const testing = ref(false)
+const usage = ref<any>({})
+
+const form = reactive({
+  storageType: 'local',
+  imageBaseUrl: '',
+  qiniuAccessKey: '',
+  qiniuSecretKey: '',
+  qiniuBucket: '',
+  qiniuDomain: '',
+  tencentSecretId: '',
+  tencentSecretKey: '',
+  tencentBucket: '',
+  tencentRegion: '',
+  tencentDomain: '',
+  autoCompress: true,
+  compressMaxEdge: 1600,
+  compressQuality: 85,
+})
+
+async function loadData() {
+  loading.value = true
+  try {
+    const [cfgRes, useRes] = await Promise.all([erpApi.getStorageConfig(), erpApi.getStorageUsage()])
+    if (cfgRes.code === 200 && cfgRes.data) {
+      Object.assign(form, cfgRes.data)
+    }
+    if (useRes.code === 200 && useRes.data) {
+      usage.value = useRes.data
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+async function saveConfig() {
+  saving.value = true
+  try {
+    const res = await erpApi.updateStorageConfig({ ...form })
+    if (res.code === 200) {
+      ElMessage.success('图片存储配置已保存')
+      loadData()
+    } else {
+      ElMessage.error(res.msg || '保存失败')
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
+async function testConfig() {
+  testing.value = true
+  try {
+    const res = await erpApi.testStorageConfig({ ...form })
+    if (res.code === 200) ElMessage.success(res.msg || '存储连接测试通过')
+    else ElMessage.error(res.msg || '连接测试失败')
+  } finally {
+    testing.value = false
+  }
+}
+
+onMounted(loadData)
+</script>

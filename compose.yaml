@@ -1,0 +1,23 @@
+services:
+  erp:
+    build: .
+    image: yun-erp:local
+    network_mode: host
+    environment:
+      PORT: "5000"
+    volumes:
+      - erp-data:/var/lib/yun-erp
+    restart: unless-stopped
+  demo:
+    profiles: [demo]
+    build: .
+    image: yun-erp:local
+    command: ["python", "backend/serve.py", "--demo", "--no-browser"]
+    network_mode: host
+    environment:
+      PORT: "5001"
+    volumes:
+      - demo-data:/var/lib/yun-erp
+volumes:
+  erp-data:
+  demo-data:

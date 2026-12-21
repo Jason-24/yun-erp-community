@@ -1,0 +1,167 @@
+# Modified by Yun-ERP maintainers for the local, authenticated community edition.
+"""Exercise the built Vue UI offline. All API requests are intercepted before transmission."""
+from collections import Counter
+import os
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
+
+from playwright.sync_api import expect, sync_playwright
+
+DIST = Path(__file__).resolve().parents[1] / 'dist'
+ORIGIN = 'http://erp.test'
+
+
+def run(page):
+    calls = Counter()
+    queries = {}
+    writes = []
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.add_init_script("localStorage.setItem('yunerp_next_store', 'demo')")
+    fixtures = {
+        '/api/user/info': {'isLoggedIn': True, 'demo': False, 'needsSetup': False},
+        '/api/stores': {'list': [{'id': 42, 'store_id': 'demo', 'alias': 'Demo'}]},
+        '/api/dashboard/stats': {
+            'metrics': [{'key': 'failedPublish', 'label': '发布异常', 'value': 1},
+                        {'key': 'todayCollected', 'label': '今日采集', 'value': 1},
+                        {'key': 'pendingPublish', 'label': '待上架', 'value': 1}],
+            'activities': [{'type': 'publish', 'id': 'r1', 'name': 'Book'}],
+        },
+        '/api/products': {'list': [{'id': 'A', 'title': 'Cup'}], 'total': 1},
+        '/api/products/stats': {'stats': {'unpublished': 1}, 'total': 1},
+        '/api/products/A': {'id': 'A', 'title': 'Cup', 'skus': [{'price': 10}] * 100},
+        '/api/products/B': {'id': 'B', 'title': 'Bag', 'stock': 0},
+        '/api/publish-records': {'list': [], 'total': 0, 'stats': {}},
+        '/api/online-products': {'list': [{'id': 1, 'title': 'Book', 'stock': 65}], 'total': 1},
+        '/api/online-products/stats': {'stats': {'onsale': 1}, 'total': 1},
+        '/api/online-products/1/warehouse-stocks': {'warehouses': [
+            {'name': 'North', 'warehouseId': '91', 'present': 40},
+            {'name': 'South', 'warehouseId': '92', 'present': 25},
+        ]},
+        '/api/exchange_rate': {'rate': 12.5, 'revision': 3},
+        '/api/cel/versions': [],
+    }
+
+    def respond(route):
+        req = route.request
+        url = urlsplit(req.url)
+        path = url.path
+        if url.hostname != 'erp.test':
+            errors.append('external request')
+            return route.abort()
+        if not path.startswith('/api/'):
+            asset = DIST / (path[1:] or 'index.html')
+            return route.fulfill(path=asset)
+        calls[path] += 1
+        queries[path] = parse_qs(url.query)
+        if path in ('/api/online-products', '/api/online-products/stats'):
+            assert parse_qs(url.query)['storeId'] == ['42']
+        if req.method == 'GET':
+            data = fixtures[path]
+        else:
+            body = req.post_data_json
+            writes.append((path, body))
+            data = body
+            if path.endswith('/stock'):
+                if calls[path] == 1:
+                    data = {'stockUpdate': {'status': 'submitted', 'message': '等待平台回读'}}
+                else:
+                    data = {'stockUpdate': {'status': 'verified', 'totalPresent': 40}}
+            if path.startswith('/api/pricing/'):
+                data = dict(exchange_rate=12.5, suggested_price=1000, sell_price=1299,
+                            commission_fee=150, shipping_fee=24, acquisition_fee=50,
+                            domestic_fee=62.5, profit=250, profit_rate=0.25)
+        return route.fulfill(json={'code': 200, 'data': data})
+
+    page.route('**/*', respond)
+
+    def visit(path):
+        page.evaluate('p => { location.hash = p }', path)
+        page.wait_for_load_state('networkidle')
+
+    page.goto(ORIGIN + '/#/home')
+    expect(page.locator('.quick-grid')).to_be_visible()
+    visit('/collect')
+    expect(page.locator('.erp-prod-title')).to_have_text('Cup')
+    visit('/publish')
+    expect(page.get_by_text('刷新列表', exact=True)).to_be_visible()
+    visit('/online-products')
+    expect(page.locator('.erp-prod-title')).to_have_text('Book')
+    page.get_by_role('button', name='65', exact=True).click()
+    dialog = page.get_by_role('dialog')
+    submit = dialog.get_by_role('button', name='推送到所选仓库')
+    expect(submit).to_be_disabled()
+    dialog.locator('.el-select').click()
+    page.get_by_text('South (#92)', exact=True).click()
+    expect(dialog.get_by_role('spinbutton')).to_have_value('')
+    dialog.get_by_role('spinbutton').fill('12')
+    submit.click()
+    expect(dialog.get_by_text('等待平台回读')).to_be_visible()
+    expect(submit).to_be_disabled()
+    expect(page.get_by_role('button', name='65', exact=True)).to_be_visible()
+    assert writes.pop() == ('/api/online-products/1/stock', {'warehouseId': '92', 'stock': 12})
+    dialog.get_by_role('spinbutton').fill('0')
+    submit.click()
+    expect(page.get_by_role('button', name='40', exact=True)).to_be_visible()
+    assert writes.pop() == ('/api/online-products/1/stock', {'warehouseId': '92', 'stock': 0})
+    visit('/collect?keyword=Cup&_t=1')
+    expect(page.locator('.erp-toolbar input').first).to_have_value('Cup')
+    page.wait_for_timeout(200)
+    for path in ('products', 'products/stats', 'publish-records', 'online-products', 'online-products/stats'):
+        assert calls['/api/' + path] == (2 if path.startswith('products') else 1), calls
+    visit('/collect/edit/A')
+    expect(page.locator('.editor-head-title')).to_have_text('Cup')
+    expect(page.locator('.sku-cover-box')).to_have_count(0)
+    page.locator('.title-input-row input').fill('Updated')
+    visit('/collect/edit/B')
+    expect(page.locator('.editor-head-title')).to_have_text('Bag')
+    page.keyboard.press('Control+s')
+    expect(page.get_by_text('草稿已暂存', exact=True)).to_be_visible()
+    visit('/home')
+    page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', {ctrlKey:true, key:'s'}))")
+    visit('/collect/edit/A')
+    expect(page.locator('.editor-head-title')).to_have_text('Updated')
+    assert [(path, body['id'], body['title']) for path, body in writes] == [('/api/products/B', 'B', 'Bag')]
+    assert writes[0][1]['skus'][0]['stock'] == 0
+    page.once('dialog', lambda d: d.dismiss())
+    page.get_by_text('返回采集箱', exact=True).click()
+    expect(page.locator('.editor-head-title')).to_have_text('Updated')
+    page.get_by_text('100 个 SKU 未填重量', exact=True).click()
+    expect(page.locator('[data-field="sku-weight"] input').first).to_be_focused()
+    visit('/calculator')
+    calc = page.get_by_role('button', name='立即测算')
+    calc.click()
+    expect(page.get_by_text('25.00%', exact=True)).to_be_visible()
+    path, body = writes.pop()
+    assert path == '/api/pricing/calculate' and body['targetMargin'] == 0.25
+    assert body['costCny'] == 35 and body['weightG'] == 300 and body['storeCurrency'] == 'RUB'
+    assert body['exchangeRateRevision'] == 3
+    assert body['overrides'] == dict(commission_rate=0.15, acquisition_rate=0.05, domestic_shipping_cny=5)
+    page.get_by_text('按给定售价核算利润').click()
+    calc.click()
+    expect(page.get_by_text('25.00%', exact=True)).to_be_visible()
+    path, body = writes.pop()
+    assert path == '/api/pricing/profit' and body['sellPriceRub'] == 1299
+    for label, endpoint, key, value in [
+        ('今日采集', 'products', 'createdDate', 'today'),
+        ('待上架', 'products', 'view', 'pending'),
+        ('发布异常', 'publish-records', 'status', 'attention'),
+        ('Book', 'publish-records', 'keyword', 'r1'),
+    ]:
+        visit('/home')
+        path = '/api/' + endpoint
+        with page.expect_response(lambda res: urlsplit(res.url).path == path):
+            page.get_by_text(label, exact=True).click()
+        assert queries[path].get(key) == [value], queries[path]
+    assert 'status' not in queries['/api/publish-records']
+    assert not errors, errors
+
+
+if __name__ == '__main__':
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.getenv('PLAYWRIGHT_CHROMIUM_EXECUTABLE'))
+        try:
+            run(browser.new_page(viewport={'width': 1460, 'height': 864}, service_workers='block'))
+            print('ERP browser checks passed')
+        finally:
+            browser.close()

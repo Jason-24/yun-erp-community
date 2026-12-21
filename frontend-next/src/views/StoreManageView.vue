@@ -1,0 +1,192 @@
+<template>
+  <div class="erp-page">
+    <div class="erp-card erp-card--table">
+      <div class="erp-toolbar">
+        <div class="erp-toolbar-left">
+          <strong style="font-size: 14px">Ozon 店铺列表</strong>
+          <el-input v-model="keyword" placeholder="搜索店铺别名 / Client ID" clearable style="width: 220px" />
+        </div>
+        <div class="erp-toolbar-right">
+          <el-button :icon="Refresh" @click="loadStores">刷新</el-button>
+          <el-button type="primary" :icon="Plus" @click="openDialog()">添加店铺</el-button>
+        </div>
+      </div>
+
+      <div class="erp-table-wrap" v-loading="loading">
+        <el-table :data="filteredStores" border stripe height="100%">
+          <el-table-column prop="alias" label="店铺别名" min-width="160" />
+          <el-table-column prop="store_id" label="Client-Id / 店铺 ID" width="160">
+            <template #default="{ row }">
+              <span class="mono">{{ row.store_id }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="currency" label="结算币种" width="100" align="center">
+            <template #default="{ row }">
+              <el-tag size="small" effect="plain">{{ row.currency || 'CNY' }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="store_group" label="分组" width="130">
+            <template #default="{ row }">{{ row.store_group || '未分组' }}</template>
+          </el-table-column>
+          <el-table-column label="授权状态" width="110" align="center">
+            <template #default="{ row }">
+              <el-tag :type="row.auth_status === 'active' ? 'success' : 'danger'" size="small">
+                {{ row.auth_status === 'active' ? '已授权' : '未授权/异常' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="200" fixed="right" align="center">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openDialog(row)">编辑</el-button>
+              <el-button link type="success" @click="refreshAuth(row.id)">验权</el-button>
+              <el-popconfirm title="确定删除该店铺？" @confirm="deleteStore(row.id)">
+                <template #reference>
+                  <el-button link type="danger">删除</el-button>
+                </template>
+              </el-popconfirm>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+    </div>
+
+    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑店铺' : '添加 Ozon 店铺'" width="480px">
+      <el-form :model="form" label-width="100px">
+        <el-form-item label="店铺别名" required>
+          <el-input v-model="form.alias" placeholder="如：Ozon 跨境主店" />
+        </el-form-item>
+        <el-form-item label="Client-Id" required>
+          <el-input v-model="form.clientId" placeholder="Ozon Seller 后台 Client-Id" />
+        </el-form-item>
+        <el-form-item label="Api-Key" :required="!form.id">
+          <el-input v-model="form.apiKey" type="password" show-password placeholder="留空表示不修改已有密钥" />
+        </el-form-item>
+        <el-form-item label="合同币种">
+          <el-select v-model="form.currency" style="width: 100%">
+            <el-option label="CNY（人民币 - 跨境店）" value="CNY" />
+            <el-option label="RUB（卢布 - 俄罗斯本地店）" value="RUB" />
+            <el-option label="USD（美元）" value="USD" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="分组">
+          <el-input v-model="form.group" placeholder="如：主力店" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="saveStore">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { Plus, Refresh } from '@element-plus/icons-vue'
+import { erpApi } from '@/api/erp'
+import { useAppStore } from '@/stores/app'
+
+defineOptions({ name: 'StoreManage' })
+
+const appStore = useAppStore()
+const loading = ref(false)
+const saving = ref(false)
+const stores = ref<any[]>([])
+const keyword = ref('')
+const dialogVisible = ref(false)
+
+const form = reactive({
+  id: 0 as number | string,
+  alias: '',
+  clientId: '',
+  apiKey: '',
+  currency: 'CNY',
+  group: '',
+})
+
+const filteredStores = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  if (!kw) return stores.value
+  return stores.value.filter(
+    (s) =>
+      String(s.alias || '').toLowerCase().includes(kw) ||
+      String(s.store_id || '').toLowerCase().includes(kw)
+  )
+})
+
+async function loadStores() {
+  loading.value = true
+  try {
+    const res = await erpApi.getStores()
+    if (res.code === 200) {
+      stores.value = res.data?.list || []
+      appStore.stores = stores.value
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+function openDialog(row?: any) {
+  form.id = row?.id || 0
+  form.alias = row?.alias || ''
+  form.clientId = row?.store_id || ''
+  form.apiKey = ''
+  form.currency = row?.currency || 'CNY'
+  form.group = row?.store_group || ''
+  dialogVisible.value = true
+}
+
+async function saveStore() {
+  if (!form.alias.trim() || !form.clientId.trim()) {
+    ElMessage.warning('请填写店铺别名与 Client-Id')
+    return
+  }
+  saving.value = true
+  try {
+    const payload: any = {
+      alias: form.alias.trim(),
+      storeId: form.clientId.trim(),
+      clientId: form.clientId.trim(),
+      currency: form.currency,
+      group: form.group.trim(),
+    }
+    if (form.apiKey.trim()) payload.apiKey = form.apiKey.trim()
+    const res = form.id
+      ? await erpApi.updateStore(form.id, payload)
+      : await erpApi.createStore(payload)
+    if (res.code === 200) {
+      ElMessage.success('店铺已保存')
+      dialogVisible.value = false
+      loadStores()
+    } else {
+      ElMessage.error(res.msg || '保存失败')
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
+async function refreshAuth(id: number) {
+  const res = await erpApi.refreshStoreAuth(id)
+  if (res.code === 200) {
+    ElMessage.success('授权验证通过')
+    loadStores()
+  } else {
+    ElMessage.error(res.msg || '授权验证失败')
+  }
+}
+
+async function deleteStore(id: number) {
+  const res = await erpApi.deleteStore(id)
+  if (res.code === 200) {
+    ElMessage.success('店铺已删除')
+    loadStores()
+  } else {
+    ElMessage.error(res.msg || '删除失败')
+  }
+}
+
+onMounted(loadStores)
+</script>

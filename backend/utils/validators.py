@@ -1,0 +1,37 @@
+"""
+请求参数校验工具模块
+提供常用字段验证函数，用于接口层参数校验
+"""
+
+
+def validate_page(page):
+    """校验分页页码"""
+    try:
+        p = int(page)
+        if p < 1:
+            raise ValueError
+        return p
+    except (ValueError, TypeError):
+        return 1
+
+
+def validate_page_size(size):
+    """校验分页大小"""
+    from config import Config
+    try:
+        s = int(size)
+        if s < 1:
+            s = Config.DEFAULT_PAGE_SIZE
+        elif s > Config.MAX_PAGE_SIZE:
+            s = Config.MAX_PAGE_SIZE
+        return s
+    except (ValueError, TypeError):
+        return Config.DEFAULT_PAGE_SIZE
+
+
+def extract_pagination(request_args):
+    """从请求参数中提取分页信息"""
+    return {
+        "page": validate_page(request_args.get('page')),
+        "pageSize": validate_page_size(request_args.get('pageSize')),
+    }

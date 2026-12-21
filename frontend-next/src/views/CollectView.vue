@@ -1,0 +1,443 @@
+<!-- Modified by Yun-ERP maintainers for the local, authenticated community edition. -->
+<template>
+  <section class="erp-page record-list collect" aria-label="采集箱" :class="{ 'is-compact': appStore.compactRows }">
+    <div class="erp-card erp-card--table">
+      <div class="erp-status-bar">
+        <div class="erp-status-tabs">
+          <button v-for="tab in statusTabs" :key="tab.value" type="button" class="erp-status-tab"
+            :class="{ 'is-active': activeFilter === tab.value }" :aria-pressed="activeFilter === tab.value"
+            @click="switchStatus(tab.value)">
+            {{ tab.label }}
+            <span v-if="!tab.value" class="erp-tab-count">{{ stats.total ?? total }}</span>
+          </button>
+        </div>
+        <div class="list-actions">
+          <ListDisplay />
+          <el-button :icon="Refresh" :loading="loading" @click="loadProducts">刷新</el-button>
+          <el-button v-if="!demo" type="primary" :icon="Plus" @click="createManualProduct">新建商品</el-button>
+        </div>
+      </div>
+
+      <div class="erp-toolbar">
+        <div class="erp-toolbar-left">
+          <el-input v-model="query.keyword" placeholder="搜索商品、SKU、货源编号或类目" clearable
+            class="product-filter" @keyup.enter="handleSearch" @clear="handleSearch">
+            <template #prefix><el-icon><Search /></el-icon></template>
+          </el-input>
+          <el-button @click="handleSearch">查询</el-button>
+          <el-button text :disabled="!query.keyword && !activeFilter" @click="resetFilters">重置</el-button>
+        </div>
+        <div v-if="!demo && selectedIds.length" class="erp-toolbar-right">
+          <span class="selected-hint">已选 <strong>{{ selectedIds.length }}</strong> 件</span>
+          <el-button type="primary" plain @click="openPublishDialog(selectedIds)">批量上架</el-button>
+          <el-button type="danger" plain @click="handleBatchDelete">批量删除</el-button>
+        </div>
+      </div>
+
+      <div class="erp-table-wrap" v-loading="loading">
+        <div v-if="compactList" class="mobile-products" :class="{ 'without-photos': !appStore.productPhotos }">
+          <button v-for="row in rows" :key="row.id" class="mobile-product" @click="openEditor(row)">
+            <ProductThumb v-if="appStore.productPhotos" :src="row.images?.[0]" />
+            <span class="stack">
+              <strong class="erp-prod-title">{{ row.title || '未命名商品' }}</strong>
+              <small>{{ row.sku || row.category || '未设置类目' }}</small>
+            </span>
+            <span class="stack mobile-price">
+              <strong>{{ priceOf(row) }}</strong>
+              <span class="state" :class="statusTagType(row.publishStatus || row.status)">{{ statusLabel(row.publishStatus || row.status) }}</span>
+            </span>
+          </button>
+          <p v-if="!loading && !rows.length">没有符合条件的商品</p>
+        </div>
+        <el-table v-else :data="rows" height="100%" row-key="id" @selection-change="onSelectionChange">
+          <template #empty>
+            <p v-if="query.keyword || activeFilter">没有符合条件的商品 <el-button link type="primary" @click="resetFilters">清空筛选</el-button></p>
+            <p v-else>暂无采集商品</p>
+          </template>
+          <el-table-column v-if="!demo" type="selection" width="44" align="center" :fixed="wide" />
+          <el-table-column label="商品信息" min-width="285" :fixed="wide">
+            <template #default="{ row }">
+              <div class="erp-prod-cell">
+                <ProductThumb v-if="appStore.productPhotos" :src="row.images?.[0]" />
+                <div class="erp-prod-info">
+                  <button class="erp-prod-title" @click="openEditor(row)">{{ row.title || '未命名商品' }}</button>
+                  <div class="erp-prod-meta">
+                    <span v-if="row.sku || row.sourceId">{{ row.sku || '#' + row.sourceId }}</span>
+                    <span>{{ row.skuCount || 1 }} 个 SKU</span>
+                    <a v-if="row.sourceLink && row.sourceLink !== '#'" :href="row.sourceLink" target="_blank" rel="noopener noreferrer">货源 ↗</a>
+                    <span v-else-if="row.platform && row.platform !== 'manual'">{{ row.platform }}</span>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="Ozon 类目" min-width="148">
+            <template #default="{ row }">
+              <div class="stack">
+                <span class="cat-label" :title="row.categoryMatch?.label || row.category">{{ row.categoryMatch?.label || row.category || '未设置类目' }}</span>
+                <small>{{ row.descriptionCategoryId || row.categoryMatch?.matched ? '已匹配' : '待匹配' }}</small>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="售价" width="128" align="right">
+            <template #default="{ row }">
+              <div class="stack">
+                <strong>{{ priceOf(row) }}</strong>
+                <small v-if="row.sourcePrice != null">货源 ¥{{ Number(row.sourcePrice).toLocaleString() }}</small>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="发布状态" width="128" align="center">
+            <template #default="{ row }">
+              <span class="state" :class="statusTagType(row.publishStatus || row.status)">{{ statusLabel(row.publishStatus || row.status) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="!demo" label="备注" min-width="120">
+            <template #default="{ row }">
+              <el-popover placement="top" :width="260" trigger="click">
+                <template #reference>
+                  <button class="inline-note" :class="{ 'is-empty': !row.note }">{{ row.note || '+ 添加备注' }}</button>
+                </template>
+                <el-input v-model="noteDrafts[row.id]" type="textarea" :rows="3" placeholder="输入内部备注"
+                  @focus="noteDrafts[row.id] = noteDrafts[row.id] ?? (row.note || '')" />
+                <div style="margin-top: 8px; text-align: right">
+                  <el-button type="primary" size="small" @click="saveInlineNote(row)">保存备注</el-button>
+                </div>
+              </el-popover>
+            </template>
+          </el-table-column>
+          <el-table-column label="采集时间" width="138">
+            <template #default="{ row }">
+              <span class="time-text">{{ displayTime(row.claimedAt || row.createdAt) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" :width="demo ? 106 : 155" :fixed="wide ? 'right' : false" align="center">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button link type="primary" @click="openEditor(row)">{{ demo ? '查看详情' : '编辑' }}</el-button>
+                <template v-if="!demo">
+                  <el-button link type="primary" @click="openPublishDialog([row.id])">上架</el-button>
+                  <el-popconfirm title="确定删除该采集商品？" @confirm="handleDelete(row.id)">
+                    <template #reference><el-button link class="remove">删除</el-button></template>
+                  </el-popconfirm>
+                </template>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <div class="erp-pagination">
+        <span>共 {{ total }} 件{{ activeFilter || query.keyword ? '符合条件' : '商品' }}</span>
+        <el-pagination v-model:current-page="query.page" v-model:page-size="query.pageSize"
+          :page-sizes="[20, 30, 50, 100]" :total="total" :layout="wide ? 'sizes, prev, pager, next, jumper' : 'prev, pager, next'"
+          background @current-change="loadProducts" @size-change="handleSearch" />
+      </div>
+    </div>
+
+    <el-drawer v-if="demo" v-model="detailOpen" title="商品详情" size="min(440px, 95vw)" @closed="closeDetail">
+      <div v-loading="detailLoading" style="min-height: 180px">
+        <template v-if="detail">
+          <div class="detail-summary">
+            <ProductThumb :src="detail.images?.[0]" />
+            <div><h2>{{ detail.title }}</h2><span>{{ detail.sku }}</span></div>
+          </div>
+          <dl class="detail-fields">
+            <dt>发布状态</dt><dd>{{ statusLabel(detail.publishStatus || detail.status) }}</dd>
+            <dt>商品类目</dt><dd>{{ detail.category || '未选择' }}</dd>
+            <dt>售价</dt><dd>{{ priceOf(detail) }}</dd>
+            <dt>库存</dt><dd>{{ detail.stock ?? '—' }}</dd>
+            <dt>重量</dt><dd>{{ detail.weight != null ? detail.weight + ' g' : '—' }}</dd>
+            <dt>采集时间</dt><dd>{{ displayTime(detail.createdAt) }}</dd>
+          </dl>
+          <el-button v-if="detail.publishStatus === 'failed'" type="primary" plain size="default" @click="showIssue">查看上架反馈</el-button>
+        </template>
+        <p v-else-if="!detailLoading">找不到该商品，请刷新采集箱。</p>
+      </div>
+    </el-drawer>
+
+    <!-- Store Select Dialog for Publishing -->
+    <el-dialog v-model="publishDialogVisible" title="选择目标店铺并上架" width="440px">
+      <el-form label-width="90px">
+        <el-form-item label="待上架数">
+          <strong>{{ pendingPublishIds.length }} 件商品</strong>
+        </el-form-item>
+        <el-form-item label="目标店铺" required>
+          <el-select v-model="publishStoreId" placeholder="请选择已授权的 Ozon 店铺" style="width: 100%">
+            <el-option
+              v-for="s in appStore.stores"
+              :key="s.store_id || s.id"
+              :label="`${s.alias} (${s.currency || 'CNY'})`"
+              :value="String(s.store_id || s.id)"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="发布模式">
+          <el-radio-group v-model="publishMode">
+            <el-radio value="auto">智能（多 SKU 拆分）</el-radio>
+            <el-radio value="split">按 SKU 拆分</el-radio>
+            <el-radio value="merge">合并为单卡片</el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="publishDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="publishing" @click="confirmPublish">提交上架</el-button>
+      </template>
+    </el-dialog>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue'
+import { useProductListLayout } from '@/composables/useProductListLayout'
+import { usePagedList } from '@/composables/usePagedList'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { erpApi } from '@/api/erp'
+import { currencySymbol } from '@/api/client'
+import { useAppStore } from '@/stores/app'
+
+import ListDisplay from '@/components/ListDisplay.vue'
+import ProductThumb from '@/components/ProductThumb.vue'
+import { displayTime } from '@/composables/workbenchTime'
+
+defineOptions({ name: 'Collect' })
+const { demo, wide, compactList } = useProductListLayout()
+const route = useRoute()
+const router = useRouter()
+const appStore = useAppStore()
+
+const selectedIds = ref<string[]>([])
+const noteDrafts = reactive<Record<string, string>>({})
+
+const query = reactive({
+  page: 1,
+  pageSize: 30,
+  status: '',
+  keyword: '',
+  view: '',
+  createdDate: '',
+})
+
+const publishDialogVisible = ref(false)
+const publishing = ref(false)
+const pendingPublishIds = ref<string[]>([])
+const publishStoreId = ref('')
+const publishMode = ref('auto')
+
+const statusTabs = [
+  { label:'全部商品', value:'' },
+  { label:'今日采集', value:'today' },
+  { label:'待上架', value:'pending' },
+  { label:'定时上架', value:'scheduled' },
+  { label:'已上架', value:'published' },
+]
+const activeFilter = computed(() => query.createdDate || query.view || query.status)
+function priceOf(row: any) {
+  return row.price == null ? '—' : currencySymbol(row.currencyCode || row.currency || 'RUB') + Number(row.price).toLocaleString('zh-CN')
+}
+
+function statusLabel(s?: string) {
+  const map: Record<string, string> = {
+    unpublished: '待上架',
+    pending: '待上架',
+    draft: '草稿',
+    scheduled: '定时上架',
+    publishing: '上架中',
+    processing: '上架中',
+    published: '已上架',
+    failed: '上架失败',
+    published_with_errors: '上架异常',
+  }
+  return map[s || 'unpublished'] || s || '待上架'
+}
+
+function statusTagType(s?: string): any {
+  if (s === 'published') return 'success'
+  if (s === 'failed' || s === 'published_with_errors') return 'danger'
+  if (s === 'publishing' || s === 'processing') return 'primary'
+  return 'info'
+}
+
+const { rows, total, stats, loading, applyFilters: handleSearch, load: loadProducts } = usePagedList(
+  query,
+  signal => Promise.all([erpApi.getProducts(query, signal), erpApi.getProductStats(signal)]),
+)
+
+function switchStatus(val: string) {
+  query.view = val === 'pending' ? 'pending' : ''
+  query.createdDate = val === 'today' ? 'today' : ''
+  query.status = query.view || query.createdDate ? '' : val
+  handleSearch()
+}
+
+function resetFilters() {
+  query.keyword = ''
+  switchStatus('')
+}
+
+function onSelectionChange(list: any[]) {
+  selectedIds.value = list.map((item) => item.id)
+}
+
+const detail = ref<any>(null)
+const detailOpen = ref(false)
+const detailLoading = ref(false)
+let requestId = 0
+async function showDetail(id: string) {
+  const current = ++requestId
+  detailOpen.value = true
+  detailLoading.value = true
+  detail.value = null
+  try {
+    const response = await erpApi.getProduct(id)
+    if (current === requestId && response.code === 200) detail.value = response.data
+  } finally {
+    if (current === requestId) detailLoading.value = false
+  }
+}
+function closeDetail() {
+  requestId++
+  if (route.path === '/collect' && route.query.product) {
+    const { product, ...rest } = route.query
+    router.replace({ path:'/collect', query: rest })
+  }
+}
+function showIssue() {
+  detailOpen.value = false
+  router.push({ path:'/publish', query:{ keyword:detail.value.title } })
+}
+watch(() => route.fullPath, () => {
+  if (demo.value && route.path === '/collect' && typeof route.query.product === 'string') {
+    showDetail(route.query.product)
+  } else detailOpen.value = false
+}, { immediate:true })
+
+function openEditor(row: any) {
+  if (demo.value) showDetail(String(row.id))
+  else router.push('/collect/edit/' + encodeURIComponent(row.id))
+}
+
+async function createManualProduct() {
+  const res = await erpApi.collectProduct({ title: '新建商品', platform: 'manual' })
+  if (res.code === 200 && res.data?.id) {
+    ElMessage.success('新建成功，已打开独立编辑页')
+    router.push(`/collect/edit/${res.data.id}`)
+  } else {
+    ElMessage.error(res.msg || '创建失败')
+  }
+}
+
+async function saveInlineNote(row: any) {
+  const note = (noteDrafts[row.id] ?? '').trim()
+  const res = await erpApi.updateProduct(row.id, { note })
+  if (res.code === 200) {
+    row.note = note
+    ElMessage.success('备注已更新')
+  } else {
+    ElMessage.error(res.msg || '保存备注失败')
+  }
+}
+
+async function handleDelete(id: string) {
+  const res = await erpApi.deleteProduct(id)
+  if (res.code === 200) {
+    ElMessage.success('已删除')
+    loadProducts()
+  } else {
+    ElMessage.error(res.msg || '删除失败')
+  }
+}
+
+async function handleBatchDelete() {
+  if (!selectedIds.value.length) return
+  try {
+    await ElMessageBox.confirm(`确定删除选中的 ${selectedIds.value.length} 件采集商品吗？`, '批量删除', {
+      type: 'warning',
+    })
+  } catch {
+    return
+  }
+  const res = await erpApi.batchDeleteProducts(selectedIds.value)
+  if (res.code === 200) {
+    ElMessage.success(`已删除 ${selectedIds.value.length} 件商品`)
+    selectedIds.value = []
+    loadProducts()
+  } else {
+    ElMessage.error(res.msg || '批量删除失败')
+  }
+}
+
+function openPublishDialog(ids: string[]) {
+  pendingPublishIds.value = [...ids]
+  publishStoreId.value = appStore.activeStoreId || String(appStore.stores[0]?.store_id || appStore.stores[0]?.id || '')
+  publishDialogVisible.value = true
+}
+
+async function confirmPublish() {
+  if (!publishStoreId.value) {
+    ElMessage.warning('请先选择目标店铺')
+    return
+  }
+  publishing.value = true
+  try {
+    const res = await erpApi.submitPublish({
+      productIds: pendingPublishIds.value,
+      platform: 'ozon',
+      storeId: publishStoreId.value,
+      publishMode: publishMode.value,
+    })
+    if (res.code === 200) {
+      ElMessage.success('上架任务已提交，可在「上架记录」查看实时状态')
+      publishDialogVisible.value = false
+      loadProducts()
+    } else {
+      ElMessage.error(res.msg || '提交上架失败')
+    }
+  } finally {
+    publishing.value = false
+  }
+}
+
+</script>
+
+<style scoped>
+.row-actions, .detail-summary { display:flex; align-items:center; gap:14px; }
+.selected-hint, .erp-pagination>span, .time-text, .detail-summary span { color:var(--erp-text-muted); font-size:13px; font-variant-numeric:tabular-nums; }
+.without-photos .mobile-product { grid-template-columns:minmax(0,1fr) auto; }
+.is-compact .mobile-product { padding-block:6px; --thumb-size:32px; }
+.mobile-products { height:100%; overflow:auto; text-align:center; }
+.mobile-product {
+  width:100%; border:0; padding:13px 12px; border-bottom:1px solid var(--erp-border-light);
+  background:none; color:var(--erp-text); cursor:pointer; display:grid; align-items:center;
+  grid-template-columns:auto minmax(0,1fr) auto; gap:10px; text-align:left;
+}
+.mobile-product:active { background:var(--erp-surface-subtle); }
+.mobile-product .stack strong { font-size:13px; }
+.mobile-price { justify-items:end; }
+.erp-prod-title, .inline-note { background:none; border:0; padding:0; text-align:left; }
+.erp-prod-meta > * + * { padding-left:9px; border-left:1px solid var(--erp-border); line-height:1; }
+.erp-prod-meta a { color:var(--erp-blue); text-decoration:none; }
+.stack { display:grid; gap:3px; font-variant-numeric:tabular-nums; }
+.stack small { color:var(--erp-text-muted); font-size:12px; }
+.stack strong { font-size:14px; font-weight:600; }
+.cat-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.state { --tone:var(--erp-text-secondary); display:inline-flex; gap:6px; align-items:center; line-height:24px;
+  border-radius:6px; padding:0 9px; font-size:12px; background:color-mix(in srgb,var(--tone) 8%,transparent); color:var(--tone); }
+.state::before { content:''; height:6px; width:6px; border-radius:50%; background:currentColor; }
+.state.danger { --tone:var(--erp-red); }
+.state.success { --tone:var(--erp-green); }
+.state.primary { --tone:var(--erp-blue); }
+.inline-note { color:var(--erp-text-secondary); font-weight:400; cursor:pointer; font-size:13px; }
+.inline-note.is-empty, .remove { color:var(--erp-text-muted); }
+.inline-note:hover { color:var(--erp-blue); }
+.remove:hover { color:var(--erp-red); }
+.row-actions { justify-content:center; gap:8px; }
+.row-actions .el-button { margin:0; font-size:13px; }
+.detail-summary { --thumb-size:86px; padding-bottom:16px; border-bottom:1px solid var(--erp-border); }
+.detail-summary h2 { font-size:17px; margin:0 0 7px; }
+.detail-fields { display:grid; grid-template-columns:100px 1fr; gap:20px; padding:12px 0; font-size:14px; color:var(--erp-text-muted); }
+.detail-fields dd { margin:0; text-align:right; color:var(--erp-text); }
+</style>

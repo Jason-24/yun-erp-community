@@ -1,0 +1,22 @@
+Yun-ERP
+
+This distribution is based on the Yun-ERP project. Its earlier repository
+history includes work credited to xiaopengbin1314-max, 菜菜, json, josh
+and jiangshizhang. Commit display names are recorded for attribution.
+The original Apache License 2.0 text is included in LICENSE.
+
+The maintained version includes changes to the Vue management application,
+the browser extension, local authentication, the publishing workflow,
+the rich content editor, installation, tests and documentation.
+
+Ozon and the other marketplaces named here are independent services.
+Their names identify integrations. This project is not an official client
+or an endorsement by those providers. Their brands, services and merchant
+content are not licensed by this project's Apache License.
+
+The public community snapshot is maintained by Jason-24. The maintainers
+updated installation instructions, test fixtures, packaging, application
+navigation, product lists, the dashboard and release checks. The original
+contributors are credited above. Third-party components remain under their
+own licenses. See THIRD_PARTY_NOTICES.md in the source tree or the included
+THIRD_PARTY_NOTICES.txt files in the application and extension distributions.

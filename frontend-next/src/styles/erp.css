@@ -1,0 +1,325 @@
+/* Modified by Yun-ERP maintainers for the local, authenticated community edition. */
+/* One surface for each working view. Accent colors are reserved for selection and state. */
+:root {
+  --erp-bg:#f6f6f8;
+  --erp-surface:#fff;
+  --erp-surface-subtle:#f8f8fa;
+  --erp-sidebar-bg:#f6f6f8;
+  --erp-border:#e5e5ea;
+  --erp-border-light:#eeeef1;
+  --erp-text:#202126;
+  --erp-text-secondary:#54555f;
+  --erp-text-muted:#73747f;
+  --erp-hover:#efeff3;
+  --erp-active:#eaeaf2;
+  --erp-blue:#575bc6;
+  --erp-green:#198366;
+  --erp-yellow:#a86512;
+  --erp-red:#cc414c;
+  --erp-violet:#7954bc;
+  --erp-sidebar-w:226px;
+  --erp-sidebar-collapsed-w:56px;
+  --erp-header-h:48px;
+  --erp-radius:9px;
+  --erp-pad:clamp(18px,2vw,32px);
+}
+html.dark {
+  color-scheme:dark;
+  --erp-bg:#111113;
+  --erp-surface:#19191c;
+  --erp-surface-subtle:#1e1e22;
+  --erp-sidebar-bg:#111113;
+  --erp-border:#323237;
+  --erp-border-light:#29292e;
+  --erp-text:#eeeef2;
+  --erp-text-secondary:#b8b8c3;
+  --erp-text-muted:#9999a6;
+  --erp-hover:#252529;
+  --erp-active:#2b2b34;
+  --erp-blue:#a3a5ff;
+  --erp-green:#55c6a0;
+  --erp-yellow:#e5b66f;
+  --erp-red:#ff818c;
+  --erp-violet:#bba1ef;
+}
+
+:root, html.dark {
+  --el-color-primary:var(--erp-blue);
+  --el-color-primary-light-3:color-mix(in srgb, var(--erp-blue) 78%, var(--erp-surface));
+  --el-color-primary-light-5:color-mix(in srgb, var(--erp-blue) 55%, var(--erp-surface));
+  --el-color-primary-light-7:color-mix(in srgb, var(--erp-blue) 30%, var(--erp-surface));
+  --el-color-primary-light-8:color-mix(in srgb, var(--erp-blue) 18%, var(--erp-surface));
+  --el-color-primary-light-9:color-mix(in srgb, var(--erp-blue) 9%, var(--erp-surface));
+  --el-color-primary-dark-2:#4b4eb1;
+  --el-bg-color:var(--erp-surface);
+  --el-bg-color-overlay:var(--erp-surface);
+  --el-border-radius-base:6px;
+  --el-font-size-base:13px;
+  --el-text-color-primary:var(--erp-text);
+  --el-text-color-regular:var(--erp-text-secondary);
+  --el-text-color-secondary:var(--erp-text-muted);
+  --el-border-color:var(--erp-border);
+  --el-border-color-light:var(--erp-border);
+  --el-border-color-lighter:var(--erp-border-light);
+  --el-fill-color-light:var(--erp-hover);
+}
+.el-button--primary:not(.is-plain,.is-text,.is-link) {
+  --el-button-bg-color:#6266cb; --el-button-border-color:#595dc2;
+  --el-button-hover-bg-color:#5559bd; --el-button-hover-border-color:#5054b8;
+}
+.erp-heading, .erp-heading-actions { display:flex; align-items:center; gap:12px; }
+.erp-heading { justify-content:space-between; flex-shrink:0; min-height:32px; flex-wrap:wrap; }
+.erp-heading h1 { font-size:20px; margin:0; line-height:1.4; font-weight:630; letter-spacing:-.02em; }
+.erp-heading-actions { color:var(--erp-text-muted); }
+.erp-heading-actions .el-button { margin:0; }
+.erp-heading-actions .el-button, .erp-toolbar .el-button { min-height:29px; font-size:13px; }
+.erp-heading-actions .el-button { padding:0 11px; }
+.erp-shell button:focus-visible, .erp-shell [role=button]:focus-visible { outline:2px solid var(--erp-blue); outline-offset:-2px; }
+.erp-shell .el-icon { flex-shrink:0; }
+.erp-shell button, .erp-shell input { font-family:inherit; }
+@media(max-width:900px){ :root { --erp-header-h:48px; --erp-pad:15px; } }
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 13px;
+  color: var(--erp-text);
+  background: var(--erp-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Unified ERP Page Container */
+.erp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+  padding: var(--erp-pad);
+  overflow: hidden;
+}
+
+.erp-page--scroll {
+  overflow-y: auto;
+  height: auto;
+  min-height: 100%;
+}
+
+/* Unified Card Panel */
+.erp-card {
+  background: var(--erp-surface);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius);
+
+  padding: 12px 14px;
+}
+
+.erp-card--table {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Product views and category tabs */
+.erp-status-bar, .erp-status-tabs, .erp-status-tab, .list-actions {
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.erp-status-bar {
+  flex:none;
+  min-height:50px;
+  justify-content:space-between;
+  padding:10px 16px;
+  border-bottom:1px solid var(--erp-border-light);
+}
+.erp-status-tabs { min-width:0; overflow-x:auto; gap:3px; scrollbar-width:thin; }
+.erp-status-tab {
+  flex:none;
+  background:none;
+  padding:6px 10px;
+  border:0;
+  border-radius:6px;
+  color:var(--erp-text-secondary);
+  font:inherit;
+  font-size:13px;
+  cursor:pointer;
+}
+.erp-status-tab:hover { background:var(--erp-surface-subtle); color:var(--erp-text); }
+.erp-status-tab.is-active { background:var(--erp-hover); color:var(--erp-text); font-weight:600; }
+.erp-tab-count { color:var(--erp-text-muted); font-size:12px; font-weight:400; font-variant-numeric:tabular-nums; }
+.list-actions { flex:none; }
+.list-actions .el-button { margin:0; }
+.record-list { padding:0; gap:0; --list-pad:24px; --thumb-size:44px; }
+.record-list .erp-card--table { border:0; border-radius:0; }
+.record-list .erp-status-bar {
+  padding:14px var(--list-pad) 0 calc(var(--list-pad) - 9px);
+  border-bottom:0;
+  min-height:auto;
+}
+.record-list .erp-toolbar { padding:14px var(--list-pad); }
+.record-list .product-filter { width:300px; }
+.record-list .erp-pagination { padding:12px var(--list-pad); font-size:12px; color:var(--erp-text-muted); }
+.record-list .el-table {
+  --el-table-border-color:var(--erp-border-light);
+  --el-table-text-color:var(--erp-text);
+  --el-table-current-row-bg-color:var(--erp-surface-subtle);
+  font-variant-numeric:tabular-nums;
+}
+.record-list .el-table .el-table__cell:first-child .cell { padding-left:var(--list-pad); }
+.record-list .el-table .el-table__cell.el-table-column--selection .cell { padding:0; }
+.record-list .el-table th.el-table__cell { height:36px; font-size:12px; font-weight:500; }
+.record-list .el-table td.el-table__cell { padding:10px 0; }
+.record-list.is-compact { --thumb-size:32px; }
+.record-list.is-compact .el-table td.el-table__cell { padding:5px 0; }
+.record-list.is-compact .erp-prod-info { gap:1px; }
+.record-list.is-compact .erp-prod-title { -webkit-line-clamp:1; }
+.record-list.is-compact .el-table .cell { line-height:18px; }
+.mobile-reports { height:100%; overflow:auto; color:var(--erp-text); font-size:13px; }
+.mobile-reports article {
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:14px;
+  border-bottom:1px solid var(--erp-border-light);
+}
+.is-compact .mobile-reports article { padding-block:7px; }
+.mobile-reports article div:first-of-type { flex:1; min-width:0; }
+.mobile-reports .mobile-price { text-align:right; }
+.mobile-reports small { display:block; margin-top:5px; color:var(--erp-text-muted); font-size:12px; overflow-wrap:anywhere; }
+.mobile-reports article p { width:100%; margin:0; color:var(--erp-red); line-height:1.6; overflow-wrap:anywhere; }
+.mobile-reports > p { text-align:center; margin-top:56px; color:var(--erp-text-muted); }
+@media(max-width:960px) {
+  .record-list { --list-pad:14px; }
+  .record-list .erp-status-bar { flex-wrap:wrap; gap:10px; }
+  .record-list .list-actions { margin-left:auto; }
+  .record-list .erp-toolbar-left { flex:1; min-width:0; flex-wrap:nowrap; gap:4px; }
+  .record-list .product-filter { flex:1; width:0; min-width:80px; }
+  .record-list .erp-pagination { flex-wrap:wrap; gap:4px; }
+}
+@media(max-width:700px) {
+  .record-list .erp-status-bar { padding-block:10px 0; }
+  .record-list .erp-status-tab { padding-inline:6px; font-size:12px; }
+  .record-list .erp-status-tabs { flex-wrap:wrap; }
+  .record-list .erp-toolbar { padding-block:8px; }
+  .record-list .erp-pagination .el-pagination__sizes,.record-list .erp-pagination .el-pagination__jump { display:none; }
+}
+
+/* Compact Filter + Batch Toolbar */
+.erp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--erp-border-light);
+  background: var(--erp-surface);
+  flex-shrink: 0;
+}
+
+.erp-toolbar .el-button + .el-button { margin-left:0; }
+.erp-toolbar .el-input__wrapper { min-height:32px; font-size:13px; }
+.erp-toolbar-left,
+.erp-toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.erp-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.erp-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-top: 1px solid var(--erp-border-light);
+  background: var(--erp-surface);
+  flex-shrink: 0;
+}
+
+/* High-density Element Plus Table Overrides */
+.el-table {
+  --el-table-header-bg-color: var(--erp-surface-subtle);
+  --el-table-row-hover-bg-color: var(--erp-surface-subtle);
+  font-size: 13px;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 600;
+  color: var(--erp-text-secondary);
+  padding: 7px 0;
+}
+
+.el-table td.el-table__cell {
+  padding: 7px 0;
+}
+
+/* Product Info Cell */
+.erp-prod-cell { display:flex; align-items:center; gap:12px; min-width:0; }
+.erp-prod-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.erp-prod-title {
+  color: var(--erp-text);
+  font-size:13.5px;
+  font-weight:600;
+  line-height:1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+button.erp-prod-title { cursor:pointer; background:none; padding:0; border:0; text-align:left; }
+button.erp-prod-title:disabled { cursor:default; }
+button.erp-prod-title:enabled:hover {
+  color: var(--el-color-primary);
+}
+
+.erp-prod-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size:12px;
+  line-height:18px;
+  color: var(--erp-text-muted);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pulse highlight for preflight field jump */
+@keyframes erpFocusPulse {
+  0% { box-shadow: 0 0 0 0 rgba(22, 119, 255, 0.45); }
+  50% { box-shadow: 0 0 0 5px rgba(22, 119, 255, 0.18); }
+  100% { box-shadow: 0 0 0 0 rgba(22, 119, 255, 0); }
+}
+
+.erp-focus-pulse {
+  animation: erpFocusPulse 0.8s ease 2;
+  border-radius: 6px;
+}

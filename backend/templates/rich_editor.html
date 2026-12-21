@@ -1,0 +1,220 @@
+<!-- Modified by Yun-ERP maintainers for the local, authenticated community edition. -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yun-ERP 图文编辑</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:#19354a;font:14px/1.5 system-ui,sans-serif}
+header,nav,section,article{padding:14px}
+header,nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header{background:white;border-bottom:1px solid #d0dce5}
+header strong{margin-right:auto;font-size:17px}
+button,input,textarea,select{padding:8px;border:1px solid #bfced8;border-radius:6px;font:inherit;color:inherit;background:white}
+button{cursor:pointer}
+button:hover,button.active{color:#07594e;border-color:#168376;background:#eaf9f5}
+button:disabled{cursor:default;opacity:.45}
+main{display:grid;grid-template-columns:minmax(245px,34%) 1fr}
+section{min-width:0}
+aside{background:white;padding:0 14px 20px;max-height:calc(100vh - 68px);overflow:auto;position:sticky;top:0}
+article{background:white;border:1px solid #d2dfe7;border-radius:10px;margin-bottom:12px;overflow-wrap:anywhere}
+article.selected{border-color:#137a6d;box-shadow:0 0 0 2px #137a6d26}
+article .row{border-bottom:1px solid #e4eaf1;padding-bottom:8px;margin-bottom:12px}
+.row b{margin-right:auto}
+label{display:block;margin:12px 0;font-weight:600}
+input,textarea{width:100%;font-weight:400}
+textarea{resize:vertical}
+summary{cursor:pointer;padding:7px 0}
+details{padding-left:10px;border-left:2px solid #e0e9ee}
+img{max-width:100%;max-height:300px;object-fit:contain;display:block;margin:auto}
+figure{margin:0;min-width:0;white-space:pre-wrap}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
+.mobile{max-width:390px;margin:auto}
+#json{font:13px/1.5 monospace;height:52vh}
+#status{padding:0 14px;color:#a93f24}
+.muted{color:#587183;background:#edf3f6;padding:16px;text-align:center}
+table{width:100%;border-collapse:collapse}td,th{border:1px solid #cfdae3;padding:6px}
+@media(max-width:650px){main{display:block}aside{position:static;max-height:45vh}}
+</style>
+</head>
+<body>
+<header><strong>图文编排</strong><button id="mobile">手机预览</button><button id="copy">复制 JSON</button><button id="download">下载</button></header>
+<nav><select id="kind" aria-label="模块类型"></select><button id="add">添加模块</button>
+<div style="margin-right:auto"><input type="file" id="file" accept=".json" hidden><button id="import">导入 JSON</button></div>
+<button id="toggle">编辑 JSON</button></nav>
+<div id="status" role="alert"></div>
+<main>
+<aside><div id="fields"></div><div id="source" hidden><label>完整 JSON<textarea id="json" spellcheck="false"></textarea></label>
+<button id="apply">更新预览</button><button id="cancel">取消修改</button></div></aside>
+<section id="canvas" aria-label="内容预览"></section>
+</main>
+<script>
+'use strict'
+const byId = id => document.getElementById(id)
+const canvas = byId('canvas'), fields = byId('fields'), source = byId('source'), raw = byId('json')
+const names = {raTextBlock:'文本',roll:'整宽图片',billboard:'大图与说明',chess:'左图右文',
+  reverse:'左文右图',tileXL:'双列图文',tileL:'三列图文',tileM:'四列图文',tileSecondary:'图标分栏',
+  list:'列表',raVideo:'视频',raTable:'表格'}
+const labels = {title:'标题',text:'正文',content:'文字',img:'图片',src:'桌面图片地址',srcMobile:'手机图片地址',
+  imgLink:'点击链接',alt:'替代文字',items:'内容',blocks:'内容块',reverse:'反向排列',id:'视频 ID',
+  table:'表格',body:'行',head:'列名',color:'颜色',size:'字号',position:'图片位置',positionMobile:'手机图片位置'}
+let doc = {version:0.3,content:[]}, selected = 0, mobile = false
+const element = (tag, text) => {
+  const el = document.createElement(tag)
+  if (text != null) el.textContent = String(text)
+  return el
+}
+const note = s => { byId('status').textContent = s }
+const word = (value,size='size2') => ({items:[{type:'text',content:value}],size,align:'left',color:'color1'})
+function make(kind) {
+  const caption = () => ({title:word('商品亮点','size4'),text:word('请输入商品说明')})
+  if (kind === 'raTextBlock') return {widgetName:kind,theme:'primary',padding:'type2',gapSize:'m',...caption()}
+  if (kind === 'list') return {widgetName:kind,theme:'bullet',blocks:[caption(),caption()]}
+  if (kind === 'raVideo') return {widgetName:kind,type:'youtube',id:'',sources:[],width:640,height:360}
+  if (kind === 'raTable') return {widgetName:kind,title:word('规格参数','size4'),
+    table:{head:[word('名称'),word('参数')],body:[[word('材质'),word('请填写')]]}}
+  const count = {tileXL:2,tileL:3,tileM:4,tileSecondary:4}[kind] || 1
+  const position = ['roll','billboard'].includes(kind) ? 'width_full' : 'to_the_edge'
+  const blocks = Array.from({length:count},()=>({img:{src:'',srcMobile:'',alt:'',position,positionMobile:position},
+    imgLink:'',...(kind==='roll'?{}:caption()),...(['chess','reverse'].includes(kind)?{reverse:kind==='reverse'}:{})}))
+  return {widgetName:'raShowcase',type:kind==='reverse'?'chess':kind,blocks}
+}
+function title(w) {return names[w.widgetName==='raShowcase'?w.type:w.widgetName] || w.widgetName}
+function button(text,action,disabled=false) {
+  const el=element('button',text)
+  el.disabled=disabled
+  el.onclick=action
+  return el
+}
+function edit(parent,obj,depth=0) {
+  if (depth>10) {parent.append('更深层的字段可在 JSON 中编辑'); return}
+  for (const [key,value] of Object.entries(obj)) {
+    if (key==='widgetName' || value==null) continue
+    const name = Array.isArray(obj)?'第 '+(Number(key)+1)+' 项':labels[key] || key
+    if (typeof value==='object') {
+      const group=element('details')
+      group.open=depth<5
+      group.append(element('summary',name))
+      edit(group,value,depth+1)
+      if (Array.isArray(value) && value.length) {
+        group.append(button('复制末项',()=>{value.push(structuredClone(value.at(-1))); render()}),
+          button('移除末项',()=>{value.pop();render()},value.length===1))
+      }
+      parent.append(group)
+      continue
+    }
+    const label=element('label',name)
+    const input=element(key==='content'?'textarea':'input')
+    if (typeof value==='boolean') { input.type='checkbox';input.checked=value }
+    else { if(typeof value==='number')input.type='number';input.value=value }
+    input.oninput=()=>{
+      obj[key]=typeof value==='boolean'?input.checked:typeof value==='number'?Number(input.value):input.value
+      preview()
+    }
+    label.append(input);parent.append(label)
+  }
+}
+function words(part) {
+  if (typeof part==='string') return part
+  return Array.isArray(part?.items)?part.items.map(item=>item?.type==='br'?'\n':String(item?.content??'')).join(''):''
+}
+function picture(img) {
+  const src=(mobile && img.srcMobile)||img.src
+  if (typeof src!=='string' || !/^(https:\/\/|\/uploads\/|\/api\/gallery\/files\/)/i.test(src)) {
+    const empty=element('div','请填写图片地址');empty.className='muted';return empty
+  }
+  const el=element('img')
+  el.referrerPolicy='no-referrer';el.alt=img.alt||'商品图';el.src=src
+  return el
+}
+function showBlock(parent,block) {
+  if (!block) return
+  const figure=element('figure')
+  if(block.img && !block.reverse)figure.append(picture(block.img))
+  if(block.title)figure.append(element('h3',words(block.title)))
+  if(block.text)figure.append(element('p',words(block.text)))
+  if(block.img && block.reverse)figure.append(picture(block.img))
+  parent.append(figure)
+}
+function preview() {
+  canvas.replaceChildren()
+  canvas.classList.toggle('mobile',mobile)
+  if (!doc.content.length) canvas.append(element('p','选择上方模块开始编排，或导入已有的 JSON。'))
+  doc.content.forEach((w,i)=>{
+    const card=element('article'),bar=element('div')
+    card.classList.toggle('selected',i===selected)
+    bar.className='row'
+    const move=to=>{doc.content.splice(to,0,doc.content.splice(i,1)[0]);selected=to;render()}
+    bar.append(element('b',(i+1)+' · '+title(w)),button('编辑',()=>{selected=i;render()}),
+      button('上移',()=>move(i-1),!i),button('下移',()=>move(i+1),i===doc.content.length-1),
+      button('复制',()=>{doc.content.splice(i+1,0,structuredClone(w));selected=i+1;render()}),
+      button('移除',()=>{doc.content.splice(i,1);selected=Math.max(0,i-1);render()}))
+    card.append(bar)
+    showBlock(card,w)
+    if(Array.isArray(w.blocks)){
+      const grid=element('div')
+      if(String(w.type).startsWith('tile'))grid.className='grid'
+      w.blocks.forEach(block=>showBlock(grid,block))
+      card.append(grid)
+    }
+    if(w.widgetName==='raVideo')card.append(element('p','视频 · '+(w.id||w.type||'待填写')))
+    if(w.table){
+      const table=element('table')
+      for (const row of [w.table.head,...(Array.isArray(w.table.body)?w.table.body:[])]) {
+        if (!Array.isArray(row)) continue
+        const tr=element('tr')
+        for (const cell of row) tr.append(element(row===w.table.head?'th':'td',words(cell)))
+        table.append(tr)
+      }
+      card.append(table)
+    }
+    canvas.append(card)
+  })
+}
+function render() {
+  fields.replaceChildren()
+  const w=doc.content[selected]
+  if(w){fields.append(element('h3',title(w)));edit(fields,w)}
+  else fields.append(element('p','选中模块后可在这里编辑内容。'))
+  preview()
+}
+function mode(on) {
+  source.hidden=!on;fields.hidden=on;canvas.inert=on;byId('add').disabled=on
+  byId('toggle').disabled=on
+}
+function load(text) {
+  try {
+    const next=typeof text==='string'?JSON.parse(text):text
+    if(!Array.isArray(next?.content)||!next.content.every(w=>typeof w?.widgetName==='string'))
+      throw Error('需要 content 数组，每项应包含 widgetName')
+    doc=next; selected=0;render();mode(false);note('');return true
+  } catch(err) {raw.value=String(text);mode(true);note('请修正 JSON 后再应用。'+err.message);return false}
+}
+const ready=()=>source.hidden||load(raw.value)
+const output=()=>JSON.stringify(doc,null,2)
+for(const [value,name] of Object.entries(names))byId('kind').add(new Option(name,value))
+byId('add').onclick=()=>{selected=doc.content.push(make(byId('kind').value))-1;render();canvas.lastChild.scrollIntoView({block:'nearest'})}
+byId('mobile').onclick=()=>{mobile=!mobile;byId('mobile').textContent=mobile?'桌面预览':'手机预览';preview()}
+byId('toggle').onclick=()=>{raw.value=output();mode(true)}
+byId('apply').onclick=ready
+byId('cancel').onclick=()=>{mode(false);note('');render()}
+byId('import').onclick=()=>byId('file').click()
+byId('file').onchange=async e=>{const f=e.target.files[0];if(f)load(await f.text());e.target.value=''}
+byId('copy').onclick=async()=>{if(ready())try{await navigator.clipboard.writeText(output());note('已复制')}catch{note('请打开 JSON 手动复制')}}
+byId('download').onclick=()=>{
+  if(!ready())return
+  const a=element('a');a.href=URL.createObjectURL(new Blob([output()],{type:'application/json'}))
+  a.download='yun-rich.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+window.addEventListener('message',evt=>{
+  if(evt.origin!==location.origin || evt.source!==parent)return
+  if(evt.data?.type==='LOAD_JSON')load(evt.data.json||{version:0.3,content:[]})
+  if(evt.data?.type==='GET_JSON' && ready())parent.postMessage({type:'JSON_RESULT',json:output()},location.origin)
+})
+render()
+if(parent!==window)parent.postMessage({type:'EDITOR_READY'},location.origin)
+</script>
+</body>
+</html>

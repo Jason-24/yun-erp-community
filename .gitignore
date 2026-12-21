@@ -1,0 +1,71 @@
+# Modified by Yun-ERP maintainers for the local, authenticated community edition.
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+
+# 数据文件（运行时生成）
+backend/data/*.json
+backend/data/cache/
+backend/data/cache_tmp/
+backend/data/backup_*/
+backend/data/backups/
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
+# 用户上传的图片/图库（可能含商品图、店铺截图，不入库）
+backend/data/uploads/
+backend/data/gallery/
+backend/uploads/
+
+# 密钥与本地环境
+.env
+.env.*
+!.env.example
+backend/.env
+backend/data/.secret_key
+*.pem
+*.key
+*.log
+
+# IDE
+.vscode/
+.idea/
+.codex/
+.agents/
+.trae/
+.figma/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node (如后续引入)
+node_modules/
+dist/
+
+# 本地验证产物与测试临时数据库（不属于运行时功能）
+/outputs/
+/backend/tests/tmp*/
+
+# Local reference extension source; never publish to this repository
+/maozi-plugin-*/
+/backend/utils/RichContent/
+
+# Local runtime logs and product backups
+/backend/_startup.*
+/backend/data/*.bak
+/backend/data/*.bak.*
+/backend/data/*.sqlite*
+
+.venv/
+.pytest_cache/
+.ruff_cache/
+/backend/data/demo/
+/backend/data/*.db-journal

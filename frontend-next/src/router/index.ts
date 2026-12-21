@@ -1,0 +1,133 @@
+import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
+import ErpLayout from '@/layout/ErpLayout.vue'
+
+const routes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    component: ErpLayout,
+    redirect: '/home',
+    children: [
+      {
+        path: 'home',
+        name: 'Home',
+        component: () => import('@/views/HomeView.vue'),
+        meta: { title: '工作台', group: '核心运营', affix: true },
+      },
+      {
+        path: 'collect',
+        name: 'Collect',
+        component: () => import('@/views/CollectView.vue'),
+        meta: { title: '采集箱', group: '核心运营' },
+      },
+      {
+        path: 'collect/edit/:id',
+        name: 'ProductEditor',
+        component: () => import('@/views/ProductEditorView.vue'),
+        meta: { title: '编辑商品', group: '核心运营', activeMenu: '/collect' },
+      },
+      {
+        path: 'publish',
+        name: 'Publish',
+        component: () => import('@/views/PublishView.vue'),
+        meta: { title: '上架记录', group: '核心运营' },
+      },
+      {
+        path: 'online-products',
+        name: 'OnlineProducts',
+        component: () => import('@/views/OnlineProductsView.vue'),
+        meta: { title: '在线商品', group: '核心运营' },
+      },
+      {
+        path: 'store-manage',
+        name: 'StoreManage',
+        component: () => import('@/views/StoreManageView.vue'),
+        meta: { title: '店铺管理', group: '店铺与数据' },
+      },
+      {
+        path: 'warehouses',
+        name: 'Warehouses',
+        component: () => import('@/views/WarehousesView.vue'),
+        meta: { title: '仓库管理', group: '店铺与数据' },
+      },
+      {
+        path: 'sales',
+        name: 'Sales',
+        component: () => import('@/views/SalesView.vue'),
+        meta: { title: '销售统计', group: '店铺与数据' },
+      },
+      {
+        path: 'calculator',
+        name: 'Calculator',
+        component: () => import('@/views/CalculatorView.vue'),
+        meta: { title: '定价计算器', group: '定价与资料' },
+      },
+      {
+        path: 'commissions',
+        name: 'Commissions',
+        component: () => import('@/views/CommissionsView.vue'),
+        meta: { title: '类目佣金', group: '定价与资料' },
+      },
+      {
+        path: 'exchange-rate',
+        name: 'ExchangeRate',
+        component: () => import('@/views/ExchangeRateView.vue'),
+        meta: { title: '汇率设置', group: '定价与资料' },
+      },
+      {
+        path: 'ozon-data',
+        name: 'OzonData',
+        component: () => import('@/views/OzonDataView.vue'),
+        meta: { title: '类目资料', group: '定价与资料' },
+      },
+      {
+        path: 'ai-write',
+        name: 'AiWrite',
+        component: () => import('@/views/AiWriteView.vue'),
+        meta: { title: 'AI 文案', group: 'AI 与素材' },
+      },
+      {
+        path: 'ai-image',
+        name: 'AiImage',
+        component: () => import('@/views/AiImageView.vue'),
+        meta: { title: 'AI 图片', group: 'AI 与素材' },
+      },
+      {
+        path: 'gallery',
+        name: 'Gallery',
+        component: () => import('@/views/GalleryView.vue'),
+        meta: { title: '图片库', group: 'AI 与素材' },
+      },
+      {
+        path: 'jobs',
+        name: 'Jobs',
+        component: () => import('@/views/JobsView.vue'),
+        meta: { title: '定时任务', group: '系统设置' },
+      },
+      {
+        path: 'model-manage',
+        name: 'ModelManage',
+        component: () => import('@/views/ModelManageView.vue'),
+        meta: { title: 'AI 模型配置', group: '系统设置' },
+      },
+      {
+        path: 'settings',
+        name: 'StorageSettings',
+        component: () => import('@/views/StorageSettingsView.vue'),
+        meta: { title: '图片存储', group: '系统设置' },
+      },
+      {
+        path: 'database-settings',
+        name: 'DatabaseSettings',
+        component: () => import('@/views/DatabaseSettingsView.vue'),
+        meta: { title: '数据库设置', group: '系统设置' },
+      },
+    ],
+  },
+]
+
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes,
+})
+
+export default router

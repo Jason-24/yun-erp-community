@@ -1,0 +1,28 @@
+name: 功能建议
+description: 说明希望改进的卖家操作流程和验收方法
+title: "[建议] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请使用虚构的商品和店铺举例，避免提交真实订单、账号信息或他人的商业素材。
+        安全问题请按[安全说明](https://github.com/Jason-24/yun-erp-community/blob/main/SECURITY.md)私下反馈。
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 当前流程与困难
+      description: 你在哪个页面做什么？现在如何完成，最费时或最容易出错的是哪一步？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望的操作和结果
+      description: 请说明输入、预期输出，以及是否需要写入店铺或调用外部服务。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收示例
+      placeholder: 例如，采集箱里有 3 个商品，其中 1 个缺少重量。开启筛选后只显示这 1 个商品，清除筛选后恢复 3 个。
