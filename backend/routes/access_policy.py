@@ -12,9 +12,13 @@ CATALOG = {
     'online.stock': '修改库存', 'online.delete': '移除在线商品',
     'warehouses.read': '查看仓库', 'warehouses.sync': '同步仓库',
     'sales.read': '查看销售统计', 'sales.sync': '同步销量',
+    'orders.read': '查看订单', 'orders.sync': '同步订单', 'orders.write': '维护订单备注',
+    'finance.read': '查看结算与利润', 'finance.write': '同步流水与维护订单成本',
 }
 REQUIRES = {key: [key.split('.')[0] + '.read'] for key in CATALOG if not key.endswith('.read')}
 REQUIRES['publish.submit'].append('products.read')
+REQUIRES['finance.read'] = ['orders.read']
+REQUIRES['finance.write'].append('orders.read')
 
 
 def permissions_for(role, demo, custom=None):
@@ -31,6 +35,8 @@ def permissions_for(role, demo, custom=None):
         grants.extend(CATALOG)
         if role == 'admin':
             grants.append('admin.manage')
+    if demo or (custom is None and role != 'admin'):
+        grants = [key for key in grants if not key.startswith('finance.') and not (demo and key.startswith('orders.'))]
     if not demo and set(grants).intersection({'products.read', 'publish.read', 'online.read'}):
         grants.append('media.read')
     return tuple(grants)
@@ -38,7 +44,13 @@ def permissions_for(role, demo, custom=None):
 
 # 每项能力显式绑定到方法和路由，新增接口默认仅管理员可用。
 RULES = {
-    'workspace.read': ['GET /api/dashboard/stats', 'GET /api/notices', 'GET /api/stores', 'POST /api/auth/logout'],
+    'workspace.read': ['GET /api/dashboard/stats', 'GET /api/notices', 'GET /api/stores', 'POST /api/auth/logout',
+                       'GET /api/tasks'],
+    'orders.read': ['GET /api/orders'],
+    'orders.sync': ['POST /api/orders/sync'],
+    'orders.write': ['PUT /api/orders/<int:order_id>/note'],
+    'finance.read': ['GET /api/finance'],
+    'finance.write': ['POST /api/finance/sync', 'PUT /api/orders/<int:order_id>/cost'],
     'password.change': ['PUT /api/auth/password'],
     'media.read': ['GET /api/image_proxy', 'GET /uploads/<path:filename>', 'GET /api/gallery/files/<path:filename>'],
     'products.read': ['GET /api/products', 'GET /api/products/stats', 'GET /api/products/<product_id>'],
@@ -51,6 +63,7 @@ RULES = {
     'products.delete': ['POST /api/products/batch/delete', 'DELETE /api/products/<product_id>'],
     'publish.read': ['GET /api/publish-records', 'GET /api/publish-records/stats'],
     'publish.submit': [
+        'POST /api/publish/preflight', 'POST /api/publish/<task_id>/retry',
         'GET /api/publish/<task_id>/status', 'POST /api/publish', 'POST /api/publish-records/<record_id>/submit',
         'POST /api/publish-records/<record_id>/refresh', 'POST /api/publish-records/batch/submit',
     ],

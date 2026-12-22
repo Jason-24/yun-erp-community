@@ -183,7 +183,17 @@ def _format_success_summary(job_id, result):
 #
 # default_enabled：首次创建配置行时的默认启停状态（默认 True）。
 #   已存在的配置行不会被覆盖，用户手动启停后重启保持不变。
+def _backup():
+    from services.backups import create_backup
+    return create_backup()
+
+
 JOB_REGISTRY = {
+    'data_backup': {
+        'name': '本地数据备份', 'category': 'business',
+        'description': '创建本机备份，包含敏感数据和本地密钥，请保护数据目录并定期检查磁盘空间。',
+        'default_cron': '0 2 * * *', 'default_enabled': False, 'func': _backup,
+    },
     'exchange_rate_sync': {
         'name': '人民币兑卢布汇率更新',
         'category': 'business',

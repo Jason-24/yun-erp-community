@@ -26,6 +26,9 @@ from routes.sales_routes import sales_bp
 from routes.database_config_routes import database_config_bp
 from routes.cel_pricing_routes import cel_pricing_bp
 from routes.commission_routes import commission_bp
+from routes.operations import operations_bp
+from routes.orders import orders_bp
+from routes.backups import backups_bp
 
 
 def register_blueprints(app):
@@ -53,3 +56,6 @@ def register_blueprints(app):
     app.register_blueprint(database_config_bp, url_prefix='/api')
     app.register_blueprint(cel_pricing_bp, url_prefix='/api')
     app.register_blueprint(commission_bp, url_prefix='/api')
+    app.register_blueprint(operations_bp, url_prefix='/api')
+    app.register_blueprint(orders_bp, url_prefix='/api')
+    app.register_blueprint(backups_bp, url_prefix='/api')

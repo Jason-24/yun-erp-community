@@ -105,6 +105,7 @@
             @click="quickCreateProduct">新建商品</el-button>
           <span v-if="session.readOnly" class="read-only"><el-icon><View /></el-icon>{{ session.demo ? '只读演示' : '只读' }}</span>
           <el-button v-if="session.canManage" text class="header-pair" @click="showPair = true">扩展配对</el-button>
+          <button type="button" class="tool" aria-label="查看任务进度" title="任务中心" @click="router.push('/tasks')"><el-icon><Tickets /></el-icon></button>
           <button type="button" class="tool header-notices" title="系统公告" @click="openNotices"><el-icon><Bell /></el-icon></button>
           <button type="button" class="tool" :aria-label="appStore.darkMode ? '切换亮色' : '切换暗色'"
             :title="appStore.darkMode ? '切换亮色' : '切换暗色'" @click="appStore.toggleTheme()">
@@ -271,6 +272,7 @@ const groups = [
       { path: '/collect', label: '采集箱', icon: Box },
       { path: '/publish', label: '上架记录', icon: Upload },
       { path: '/online-products', label: '在线商品', icon: Goods },
+      { path: '/tasks', label: '任务中心', icon: Tickets },
     ],
   },
   {
@@ -279,6 +281,8 @@ const groups = [
       { path: '/store-manage', label: '店铺管理', icon: Shop },
       { path: '/warehouses', label: '仓库管理', icon: OfficeBuilding },
       { path: '/sales', label: '销售统计', icon: DataAnalysis },
+      { path: '/orders', label: '订单管理', icon: Box },
+      { path: '/finance', label: '结算与利润', icon: DataAnalysis },
     ],
   },
   {
@@ -313,6 +317,7 @@ const settings = computed(() => [
   { path:'/model-manage', label:'AI 模型配置', icon:Setting },
   { path:'/settings', label:'图片存储', icon:Setting },
   { path:'/database-settings', label:'数据库设置', icon:Setting },
+  { path:'/backups', label:'备份与恢复', icon:FolderOpened },
 ].filter(visible))
 const commandPages = computed(() => [...navGroups.value.flatMap(g => g.items), ...settings.value])
 const activeIcon = computed(() => commandPages.value.find(p => p.path === activeMenu.value)?.icon || Odometer)

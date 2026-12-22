@@ -596,7 +596,8 @@ def batch_submit_publish_records():
             if task.get('status') == 'failed':
                 results.append({'id': rid, 'status': 'failed', 'error': task.get('error') or '后台发布任务启动失败'})
             else:
-                results.append({'id': rid, 'status': 'submitted', 'taskId': task['id']})
+                results.append({'id': rid, 'status': 'submitted', 'taskId': task['id'],
+                                'reused': bool(task.get('reused'))})
         except Exception as e:
             results.append({"id": rid, "status": "failed", "error": str(e)})
 
@@ -604,7 +605,9 @@ def batch_submit_publish_records():
     failed = sum(item['status'] == 'failed' for item in results)
     skipped = sum(item['status'] == 'skipped' for item in results)
     result_data = {'results': results, 'count': submitted, 'failedCount': failed, 'skippedCount': skipped}
-    message = f'已提交 {submitted} 条，失败 {failed} 条，跳过 {skipped} 条'
+    reused = sum(1 for item in results if item.get('reused'))
+    result_data['reusedCount'] = reused
+    message = f'新提交 {submitted - reused} 条，进行中 {reused} 条，失败 {failed} 条，跳过 {skipped} 条'
     if not submitted:
         first_error = next((item['error'] for item in results if item.get('error')), '')
         return error_response(f'{message}；{first_error}', data=result_data)

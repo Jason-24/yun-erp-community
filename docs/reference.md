@@ -19,11 +19,11 @@
 
 | 导航分组 | 页面与路径 |
 | --- | --- |
-| 核心运营 | 工作台 `#/home`、采集箱 `#/collect`、编辑商品 `#/collect/edit/:id`、上架记录 `#/publish`、在线商品 `#/online-products` |
-| 店铺与数据 | 店铺管理 `#/store-manage`、仓库管理 `#/warehouses`、销售统计 `#/sales` |
+| 核心运营 | 工作台 `#/home`、采集箱 `#/collect`、编辑商品 `#/collect/edit/:id`、上架记录 `#/publish`、在线商品 `#/online-products`、任务中心 `#/tasks` |
+| 店铺与数据 | 店铺管理 `#/store-manage`、仓库管理 `#/warehouses`、销售统计 `#/sales`、订单管理 `#/orders`、结算与利润 `#/finance` |
 | 定价与资料 | 定价计算器 `#/calculator`、类目佣金 `#/commissions`、汇率设置 `#/exchange-rate`、类目资料 `#/ozon-data` |
 | AI 与素材 | AI 文案 `#/ai-write`、AI 图片 `#/ai-image`、图片库 `#/gallery` |
-| 系统设置 | 账号与权限 `#/accounts`、角色管理 `#/roles`、操作日志 `#/operation-logs`、定时任务 `#/jobs`、AI 模型配置 `#/model-manage`、图片存储 `#/settings`、数据库设置 `#/database-settings` |
+| 系统设置 | 账号与权限 `#/accounts`、角色管理 `#/roles`、操作日志 `#/operation-logs`、定时任务 `#/jobs`、AI 模型配置 `#/model-manage`、图片存储 `#/settings`、数据库设置 `#/database-settings`、备份与恢复 `#/backups` |
 
 编辑页的 `:id` 使用 ERP 商品 ID，即采集接口返回的 `data.id`。同一商品的货源平台编号保存在 `productId`。顶部页签上的圆点表示有未保存的更改。
 
@@ -36,7 +36,9 @@
 | 只读 | 查看工作台、采集箱和商品详情、上架记录、在线商品、店铺、仓库和销售统计 |
 | 运营 | 具备只读权限，还可新增、编辑、删除和上架商品，调价、改库存，处理上架记录，同步商品、仓库和销量 |
 | 管理员 | 全部店铺和全部功能，包括账号与权限、角色管理、操作日志、店铺授权、扩展配对、定价与资料、AI 与素材、系统设置 |
-| 自定义角色 | 可从采集箱、上架记录、在线商品、仓库、销售统计中选择 15 项业务权限。所有正式账号都可访问工作台、授权店铺简表、公告和自己的密码设置 |
+| 自定义角色 | 可从采集箱、上架记录、在线商品、仓库、销售统计、订单和财务中选择 20 项权限。所有正式账号都可访问工作台、授权店铺简表、公告和自己的密码设置 |
+
+内置只读账号可查看所属店铺订单，运营还可同步订单和编辑备注。财务权限默认仅授予管理员。详见[运营与备份指南](operations.md)。
 
 ### 验证单店调价权限
 

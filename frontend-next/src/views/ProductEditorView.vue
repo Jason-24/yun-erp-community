@@ -558,31 +558,8 @@
     </el-drawer>
 
     <!-- Publish Store Selector Dialog -->
-    <el-dialog v-if="session.can('publish.submit')" v-model="publishDialogVisible" title="保存并上架到 Ozon" width="440px">
-      <el-form label-width="88px">
-        <el-form-item label="目标店铺" required>
-          <el-select v-model="publishStoreId" placeholder="请选择店铺" style="width: 100%">
-            <el-option
-              v-for="s in appStore.stores"
-              :key="s.store_id || s.id"
-              :label="`${s.alias} (${s.currency || 'CNY'})`"
-              :value="String(s.store_id || s.id)"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="发布模式">
-          <el-radio-group v-model="publishMode">
-            <el-radio value="auto">智能拆分</el-radio>
-            <el-radio value="split">按 SKU 拆分</el-radio>
-            <el-radio value="merge">合并卡片</el-radio>
-          </el-radio-group>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="publishDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="publishing" @click="confirmSaveAndPublish">立即提交</el-button>
-      </template>
-    </el-dialog>
+    <PublishCheck v-if="session.can('publish.submit')" v-model="publishDialogVisible" :ids="[productId]"
+      @submitted="afterPublish" />
   </div>
 </template>
 
@@ -596,6 +573,7 @@ import { imagePreviewUrl } from '@/api/client'
 import { useSessionStore } from '@/stores/session'
 import { useAppStore } from '@/stores/app'
 import CategoryDrawer from '@/components/CategoryDrawer.vue'
+import PublishCheck from '@/components/PublishCheck.vue'
 
 defineOptions({ name: 'ProductEditor' })
 
@@ -646,9 +624,6 @@ const activeSkuIndex = ref(0)
 const richDrawerVisible = ref(false)
 const richFrameRef = ref<HTMLIFrameElement | null>(null)
 const publishDialogVisible = ref(false)
-const publishStoreId = ref('')
-const publishMode = ref('auto')
-const publishing = ref(false)
 const aiLoading = reactive({ title: false, description: false })
 
 const form = reactive({
@@ -1243,36 +1218,12 @@ async function saveDraft(closeAfter: boolean) {
   }
 }
 
-function openPublish() {
-  publishStoreId.value = appStore.activeStoreId || String(appStore.stores[0]?.store_id || appStore.stores[0]?.id || '')
-  publishDialogVisible.value = true
+async function openPublish() {
+  if (await saveDraft(false)) publishDialogVisible.value = true
 }
 
-async function confirmSaveAndPublish() {
-  if (!publishStoreId.value) {
-    ElMessage.warning('请选择目标店铺')
-    return
-  }
-  publishing.value = true
-  try {
-    const ok = await saveDraft(false)
-    if (!ok) return
-    const res = await erpApi.submitPublish({
-      productIds: [productId],
-      platform: 'ozon',
-      storeId: publishStoreId.value,
-      publishMode: publishMode.value,
-    })
-    if (res.code === 200) {
-      ElMessage.success('已保存并提交上架，可在「上架记录」查看进度')
-      publishDialogVisible.value = false
-      if (active.value && route.path === editorPath) router.push('/publish')
-    } else {
-      ElMessage.error(res.msg || '提交上架失败')
-    }
-  } finally {
-    publishing.value = false
-  }
+function afterPublish() {
+  if (active.value && route.path === editorPath) router.push('/publish')
 }
 
 function goBack() {
@@ -1284,7 +1235,7 @@ function goBack() {
 function onKeyDown(e: KeyboardEvent) {
   if (active.value && route.path === editorPath && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    if (!e.repeat && !publishing.value) saveDraft(false)
+    if (!e.repeat && !publishDialogVisible.value) saveDraft(false)
   }
 }
 

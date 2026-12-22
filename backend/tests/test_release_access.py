@@ -409,7 +409,9 @@ class AccessPolicyTests(unittest.TestCase):
         self.client.post('/api/accounts', json={**credentials, 'role': role['key'], 'storeIds': [a['id']]})
         client = self.client.application.test_client()
         client.post('/api/auth/login', json=credentials)
-        with patch('routes.online_product_routes.update_prices') as push:
+        with patch('routes.online_product_routes.update_prices', return_value={
+                'result': [{'offer_id': 'book', 'updated': True}]}) as push, \
+                patch('services.ozon_api.read_offer_price', return_value={'price': '120.00'}):
             self.assertEqual(403, client.put(urls[1] + '/price', json={'price': 150}).status_code)
             self.assertEqual(403, client.put(urls[0] + '/stock', json={'stock': 1}).status_code)
             self.assertEqual(403, client.delete(urls[0]).status_code)

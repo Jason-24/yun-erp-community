@@ -170,34 +170,7 @@
         <el-button type="primary" :loading="assigning" :disabled="!assignStoreId" @click="assignProducts">确认分配</el-button>
       </template>
     </el-dialog>
-    <el-dialog v-if="canPublish" v-model="publishDialogVisible" title="选择目标店铺并上架" width="440px">
-      <el-form label-width="90px">
-        <el-form-item label="待上架数">
-          <strong>{{ pendingPublishIds.length }} 件商品</strong>
-        </el-form-item>
-        <el-form-item label="目标店铺" required>
-          <el-select v-model="publishStoreId" placeholder="请选择已授权的 Ozon 店铺" style="width: 100%">
-            <el-option
-              v-for="s in appStore.stores"
-              :key="s.store_id || s.id"
-              :label="`${s.alias} (${s.currency || 'CNY'})`"
-              :value="String(s.store_id || s.id)"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="发布模式">
-          <el-radio-group v-model="publishMode">
-            <el-radio value="auto">智能（多 SKU 拆分）</el-radio>
-            <el-radio value="split">按 SKU 拆分</el-radio>
-            <el-radio value="merge">合并为单卡片</el-radio>
-          </el-radio-group>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="publishDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="publishing" @click="confirmPublish">提交上架</el-button>
-      </template>
-    </el-dialog>
+    <PublishCheck v-if="canPublish" v-model="publishDialogVisible" :ids="pendingPublishIds" @submitted="loadProducts" />
   </section>
 </template>
 
@@ -213,6 +186,7 @@ import { currencySymbol } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 
 import ListDisplay from '@/components/ListDisplay.vue'
+import PublishCheck from '@/components/PublishCheck.vue'
 import ProductThumb from '@/components/ProductThumb.vue'
 import { displayTime } from '@/composables/workbenchTime'
 
@@ -254,10 +228,7 @@ const query = reactive({
 })
 
 const publishDialogVisible = ref(false)
-const publishing = ref(false)
 const pendingPublishIds = ref<string[]>([])
-const publishStoreId = ref('')
-const publishMode = ref('auto')
 
 const statusTabs = [
   { label:'全部商品', value:'' },
@@ -405,33 +376,7 @@ async function handleBatchDelete() {
 
 function openPublishDialog(ids: string[]) {
   pendingPublishIds.value = [...ids]
-  publishStoreId.value = appStore.activeStoreId || String(appStore.stores[0]?.store_id || appStore.stores[0]?.id || '')
   publishDialogVisible.value = true
-}
-
-async function confirmPublish() {
-  if (!publishStoreId.value) {
-    ElMessage.warning('请先选择目标店铺')
-    return
-  }
-  publishing.value = true
-  try {
-    const res = await erpApi.submitPublish({
-      productIds: pendingPublishIds.value,
-      platform: 'ozon',
-      storeId: publishStoreId.value,
-      publishMode: publishMode.value,
-    })
-    if (res.code === 200) {
-      ElMessage.success('上架任务已提交，可在「上架记录」查看实时状态')
-      publishDialogVisible.value = false
-      loadProducts()
-    } else {
-      ElMessage.error(res.msg || '提交上架失败')
-    }
-  } finally {
-    publishing.value = false
-  }
 }
 
 </script>

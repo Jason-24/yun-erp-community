@@ -80,7 +80,7 @@ def enforce_stores(account, rule):
     body = data if isinstance(data, dict) else {}
     denied = error_response('无权访问该店铺或关联数据', 403)
 
-    if rule.startswith(('/api/online-products', '/api/warehouses', '/api/sales/')):
+    if rule.startswith(('/api/online-products', '/api/warehouses', '/api/sales/', '/api/orders', '/api/finance', '/api/tasks')):
         selector = request.args.get('storeId') if request.method in ('GET', 'HEAD') else body.get('storeId')
         if selector not in (None, '') and not (selector == 'all' and rule == '/api/sales/stats'):
             if str(selector) not in local:
@@ -109,7 +109,7 @@ def enforce_stores(account, rule):
             return denied
     if rule == '/api/products/batch/delete' and not _check_many('products', body.get('ids')):
         return denied
-    if rule == '/api/publish':
+    if rule in ('/api/publish', '/api/publish/preflight'):
         if str(body.get('storeId') or '') not in g.remote_ids or not _check_many('products', body.get('productIds')):
             return denied
     if 'task_id' in params:

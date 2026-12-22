@@ -19,7 +19,7 @@ def submit_publish():
     storeId 用于多店铺发布，透传到 Ozon API 凭证和币种选择。
     """
     data = request.get_json()
-    if not data:
+    if not isinstance(data, dict) or not data:
         return error_response("请求体不能为空")
 
     product_ids = data.get('productIds', [])
@@ -45,14 +45,17 @@ def submit_publish():
         if not product:
             invalid_ids.append(pid)
             continue
+        if 'reviewed' in data and (not isinstance(data['reviewed'], dict) or pid not in data['reviewed']
+                                   or data['reviewed'][pid] != product.get('updatedAt')):
+            tasks.append({'id': None, 'productId': pid, 'status': 'failed', 'error': '商品已变化，请重新检查'})
+            continue
 
-        task = PublishService.create_task(
-            pid,
-            platform,
-            store_id=store_id,
-            publish_mode=publish_mode,
-            price_offset=price_offset,
-        )
+        try:
+            task = PublishService.create_task(
+                pid, platform, store_id=store_id, publish_mode=publish_mode, price_offset=price_offset,
+            )
+        except ValueError as exc:
+            task = {'id': None, 'status': 'failed', 'productId': pid, 'error': str(exc)}
         tasks.append(task)
 
     if not tasks:
@@ -79,18 +82,19 @@ def submit_publish():
         first_error = task_details[0].get('error') or '发布失败'
         return error_response(
             f"发布失败: {first_error}",
-            data={"tasks": task_details, "taskIds": [t['id'] for t in tasks], "count": len(tasks)}
+            data={"tasks": task_details, "taskIds": [t['id'] for t in tasks if t['id']], "count": len(tasks),
+                  "failedCount": failed_count, "skipped": invalid_ids, "skippedCount": len(invalid_ids)}
         )
 
-    msg = f"已提交 {len(tasks)} 个发布任务"
-    if all(t.get('reused') for t in tasks):
-        msg = '已有发布任务正在执行，已恢复进度'
-    if failed_count > 0:
-        msg += f"（其中 {failed_count} 个立即失败）"
+    reused = sum(1 for t in task_details if t['reused'])
+    msg = (f"新提交 {len(tasks) - failed_count - reused} 件，进行中 {reused} 件，"
+           f"失败 {failed_count} 件，跳过 {len(invalid_ids)} 件")
 
     return success_response(
         data={
-            "taskIds": [t['id'] for t in tasks],
+            "taskIds": [t['id'] for t in tasks if t['id']],
+            "skipped": invalid_ids,
+            "skippedCount": len(invalid_ids),
             "count": len(tasks),
             "tasks": task_details,
             "failedCount": failed_count,

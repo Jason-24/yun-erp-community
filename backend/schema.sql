@@ -1,6 +1,9 @@
 -- Yun-ERP 数据库 Schema
 -- 账户表 + 店铺管理表，社区版增加只读角色
 
+-- 新增订单和流水表时，整个建表脚本作为一个事务提交。
+SAVEPOINT yun_schema;
+
 -- 原 JSON 数据导入记录：即使业务记录全部删除，也不重新导入旧文件。
 CREATE TABLE IF NOT EXISTS json_data_migrations (
     source TEXT PRIMARY KEY,
@@ -77,6 +80,23 @@ CREATE TABLE IF NOT EXISTS stores (
 
 -- 店铺表索引
 CREATE INDEX IF NOT EXISTS idx_stores_store_id ON stores(store_id);
+
+-- Shop-scoped shipments. Re-sync preserves local notes and confirmed costs.
+CREATE TABLE IF NOT EXISTS seller_postings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    posting TEXT NOT NULL, order_no TEXT NOT NULL, scheme TEXT NOT NULL, status TEXT NOT NULL,
+    placed TEXT NOT NULL, deadline TEXT, tracking TEXT, products TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '', costs TEXT, synced TEXT NOT NULL,
+    UNIQUE(store_id, posting)
+);
+CREATE INDEX IF NOT EXISTS seller_posting_day ON seller_postings(store_id, placed);
+CREATE TABLE IF NOT EXISTS seller_transactions (
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    operation TEXT NOT NULL, posting TEXT NOT NULL, occurred TEXT NOT NULL,
+    name TEXT NOT NULL, amount TEXT NOT NULL, currency TEXT NOT NULL,
+    PRIMARY KEY(store_id, operation)
+);
+CREATE INDEX IF NOT EXISTS seller_transaction_posting ON seller_transactions(store_id, posting);
 CREATE INDEX IF NOT EXISTS idx_stores_account_id ON stores(account_id);
 CREATE INDEX IF NOT EXISTS idx_stores_auth_status ON stores(auth_status);
 CREATE INDEX IF NOT EXISTS idx_stores_store_group ON stores(store_group);
@@ -727,3 +747,4 @@ CREATE TABLE IF NOT EXISTS commission_entries (
     UNIQUE (version_id,kind,source_row)
 );
 CREATE INDEX IF NOT EXISTS idx_commission_entries_version ON commission_entries(version_id,kind,source_row);
+RELEASE yun_schema;

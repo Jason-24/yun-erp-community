@@ -136,7 +136,7 @@ export const erpApi = {
     }),
   getWarehouseStocks: (id: number | string) =>
     apiRequest(`/api/online-products/${id}/warehouse-stocks`, { timeout: 60000 }),
-  updateOnlineProductStock: (id: number | string, payload: { warehouseId: string; stock: number }) =>
+  updateOnlineProductStock: (id: number | string, payload: { warehouseId: string; stock: number; expectedStock?: number }) =>
     apiRequest(`/api/online-products/${id}/stock`, {
       method: 'PUT',
       body: JSON.stringify(payload),

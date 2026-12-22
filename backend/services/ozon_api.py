@@ -829,28 +829,24 @@ def get_import_info(task_id, client_id=None, api_key=None):
 
 
 def update_prices(prices_items, client_id=None, api_key=None):
-    """独立更新已发布商品的价格（不重新发布商品）
+    """按货号更新售价，保留旧发布模块的嵌套参数兼容。"""
+    prices = []
+    for entry in prices_items:
+        item = dict(entry)
+        if isinstance(item.get('price'), dict):
+            item.update(item.pop('price'))
+        prices.append(item)
+    return _call_ozon_api('/v1/product/import/prices', {'prices': prices}, client_id, api_key)
 
-    通过 /v3/products/update-prices 接口更新价格/划线价。
-    适用于"已发布商品管理"场景：商品已在 Ozon 上架，仅需调整价格。
 
-    Args:
-        prices_items: 价格更新列表，每个元素格式：
-            {
-                "offer_id": "SKU编码",
-                "price": {"price": "999.00", "old_price": "1299.00"},
-                # 或者带 VAT 价格：
-                # "price": {"price": "999.00", "old_price": "1299.00", "marketing_price": "..."}
-            }
-        client_id: 可选，店铺 Client-Id
-        api_key: 可选，店铺 API-Key
-
-    Returns:
-        dict: { "result": [...] }
-    """
-    return _call_ozon_api('/v3/products/update-prices', {
-        'items': prices_items,
+def read_offer_price(offer_id, client_id, api_key):
+    data = _call_ozon_api('/v5/product/info/prices', {
+        'filter': {'offer_id': [str(offer_id)], 'visibility': 'ALL'}, 'limit': 1,
     }, client_id, api_key)
+    for row in data.get('items') or []:
+        if isinstance(row, dict) and str(row.get('offer_id')) == str(offer_id):
+            return row.get('price') or {}
+    return {}
 
 
 # ========== 仓库与库存（FBS 库存必须指定 warehouse_id）==========

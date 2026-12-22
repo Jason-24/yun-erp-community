@@ -78,7 +78,7 @@ const error = ref('')
 const saveError = ref('')
 const name = ref('')
 const selected = ref<string[]>([])
-const modules = { products: '采集箱', publish: '上架记录', online: '在线商品', warehouses: '仓库', sales: '销售统计' }
+const modules = { products: '采集箱', publish: '上架记录', online: '在线商品', warehouses: '仓库', sales: '销售统计', orders: '订单管理', finance: '结算与利润' }
 const groups = computed(() => Object.entries(modules).map(([prefix, label]) => ({
   label, keys: Object.keys(catalog.value?.permissions || {}).filter(key => key.startsWith(prefix + '.'))
     .sort((a, b) => Number(a.endsWith('.delete')) - Number(b.endsWith('.delete'))

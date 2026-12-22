@@ -9,6 +9,9 @@ from utils.validators import extract_pagination
 audit_bp = Blueprint('audit', __name__)
 
 _ACTIONS = {
+    'orders.sync': '同步订单或流水', 'orders.edit': '更新包裹资料',
+    'backups.snapshot': '创建数据备份', 'backups.verify_or_restore': '校验或恢复备份',
+    'operations.preflight': '发布前检查', 'publish.retry_publish_task': '重试发布任务',
     'auth.login': '登录', 'auth.logout': '退出登录', 'auth.change_password': '修改密码',
     'auth.extension_token': '生成扩展配对码', 'auth.revoke_extension': '撤销扩展配对',
     'auth.create_account': '新增账号', 'auth.update_account': '调整账号', 'auth.reset_password': '重置密码',

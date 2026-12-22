@@ -20,6 +20,7 @@
 
         <div class="list-actions">
           <ListDisplay />
+          <el-button @click="$router.push('/tasks')">任务进度</el-button>
           <el-button v-if="!canSync" :icon="Refresh" :loading="loading" @click="loadList">刷新</el-button>
           <el-button v-else type="primary" :icon="Refresh" :loading="syncing" @click="triggerSync">
             同步店铺商品
@@ -43,6 +44,7 @@
           <el-button text :disabled="!query.status && !query.keyword" @click="resetFilters">重置</el-button>
         </div>
         <div v-if="!session.readOnly" class="erp-toolbar-right">
+          <OnlineBatch v-if="(canPrice || canStock) && !compactList" :items="selected" :query="query" @refresh="afterBatch" />
           <span style="font-size: 12px; color: var(--erp-text-muted)">
             当前店铺：<strong>{{ appStore.activeStore?.alias || '全部店铺' }}</strong>
           </span>
@@ -64,7 +66,8 @@
           </article>
           <p v-if="!loading && !rows.length">暂无在线商品</p>
         </div>
-        <el-table v-else :data="rows" height="100%" row-key="id">
+        <el-table v-else ref="onlineTable" :data="rows" height="100%" row-key="id" @selection-change="onSelect">
+          <el-table-column v-if="canPrice || canStock" type="selection" reserve-selection width="42" />
           <el-table-column label="商品信息" min-width="300" :fixed="wide">
             <template #default="{ row }">
               <div class="erp-prod-cell">
@@ -99,8 +102,8 @@
                 </template>
                 <div style="display: flex; flex-direction: column; gap: 8px">
                   <span style="font-size: 12px; color: var(--erp-text-secondary)">调整 Ozon 售价</span>
-                  <el-input-number v-model="priceDrafts[row.id]" :min="0" :precision="2" style="width: 100%" />
-                  <el-button type="primary" size="small" @click="pushPrice(row)">保存并推送 Ozon</el-button>
+                  <el-input-number v-model="priceDrafts[row.id]" :min="0.01" :precision="2" style="width: 100%" />
+                  <el-button type="primary" size="small" :loading="pricing" @click="pushPrice(row)">保存并推送 Ozon</el-button>
                 </div>
               </el-popover>
             </template>
@@ -179,7 +182,8 @@
 import { computed, reactive, ref, watch, onDeactivated } from 'vue'
 import { useProductListLayout } from '@/composables/useProductListLayout'
 import { usePagedList } from '@/composables/usePagedList'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import OnlineBatch from '@/components/OnlineBatch.vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import ProductThumb from '@/components/ProductThumb.vue'
@@ -197,6 +201,15 @@ const canDelete = computed(() => session.can('online.delete'))
 const appStore = useAppStore()
 
 const syncing = ref(false)
+const pricing = ref(false)
+const selected = ref<any[]>([])
+const onlineTable = ref<{clearSelection: () => void}>()
+function onSelect(items: any[]) { selected.value = items }
+function afterBatch() {
+  onlineTable.value?.clearSelection()
+  selected.value = []
+  loadList()
+}
 const priceDrafts = reactive<Record<string, number>>({})
 type Warehouse = { warehouseId: string; name: string; disabled: boolean; present: number | null }
 const stockRow = ref<any>(null)
@@ -238,6 +251,11 @@ const { rows, total, stats, loading, applyFilters: handleSearch, load: loadList 
   () => appStore.activeStorePk,
 )
 
+watch([() => appStore.activeStorePk, () => query.keyword, () => query.status], () => {
+  selected.value = []
+  onlineTable.value?.clearSelection()
+})
+
 watch(rows, list => {
   for (const id of Object.keys(priceDrafts)) delete priceDrafts[id]
   for (const row of list) priceDrafts[row.id] = Number(row.price || 0)
@@ -263,7 +281,7 @@ async function triggerSync() {
   try {
     const res = await erpApi.syncOnlineProducts({ storeId: appStore.activeStorePk, mode: 'full' })
     if (res.code === 200) {
-      ElMessage.success('同步任务已启动，稍后刷新查看最新商品')
+      ElMessage.success('同步已启动，可在任务进度中查看结果')
     } else {
       ElMessage.error(res.msg || '同步启动失败')
     }
@@ -283,12 +301,18 @@ async function syncSingle(id: number) {
 }
 
 async function pushPrice(row: any) {
-  const res = await erpApi.updateOnlineProductPrice(row.id, { price: priceDrafts[row.id] })
+  const price = priceDrafts[row.id]
+  if (pricing.value || !price || price === Number(row.price)) return
+  const confirm = await ElMessageBox.confirm([row.store, row.ozonOfferId || row.sku, row.currency, row.price + ' → ' + price].join(' · '), '确认修改线上售价').catch(() => false)
+  if (!confirm) return
+  pricing.value = true
+  const res = await erpApi.updateOnlineProductPrice(row.id, { price, expectedPrice: row.price, currency: row.currency })
+  pricing.value = false
   if (res.code === 200) {
-    row.price = priceDrafts[row.id]
-    ElMessage.success('价格已推送到 Ozon')
+    row.price = res.data.price
+    ElMessage.success(res.msg)
   } else {
-    ElMessage.error(res.msg || '调价失败')
+    ElMessage.error(res.code < 0 ? '调价结果待确认，请先同步核对' : res.msg)
   }
 }
 

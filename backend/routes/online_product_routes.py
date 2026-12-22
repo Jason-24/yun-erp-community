@@ -788,72 +788,47 @@ def update_online_product(item_id):
 @online_product_bp.route('/online-products/<int:item_id>/price', methods=['PUT'])
 @handle_errors
 def update_online_product_price(item_id):
-    """更新价格并推送到 Ozon（双向同步：本地 + Ozon）
+    """逐条验证调价回执和回读价格。"""
+    from services.online_price import checked_price, confirm_price
+    from services.ozon_api import read_offer_price
 
-    请求体:
-    {
-        "price": 1199,           // 售价（₽）
-        "oldPrice": 1599         // 划线价（₽，可选）
-    }
-    """
     data = request.get_json(silent=True)
-    if not data:
-        return error_response("请求体不能为空")
-
-    price = data.get('price')
-    old_price = data.get('oldPrice') or data.get('originalPrice')
-    if price is None:
-        return error_response("price 不能为空")
-
-    try:
-        price_val = float(price)
-    except (ValueError, TypeError):
-        return error_response("price 必须为数字")
-
-    old_price_val = 0.0
-    if old_price is not None:
+    if not isinstance(data, dict):
+        return error_response('请求参数无效')
+    with _editor_locks[item_id % len(_editor_locks)]:
+        item = OnlineProduct.find_by_id(item_id)
+        if not item:
+            return error_response('在线商品不存在', 404)
+        store_id = item.get('storeId')
+        store = Store.find_by_id(store_id) if store_id else None
+        if not store or not store.get('currency') or data.get('currency', store['currency']) != store['currency']:
+            return error_response('请核对店铺和币种并刷新列表', 409)
+        offer = item.get('ozonOfferId') or item.get('sku')
+        if not offer:
+            return error_response('缺少 Ozon 货号')
+        fields = {'price': checked_price(data.get('price'))}
+        if 'oldPrice' in data or 'originalPrice' in data:
+            fields['old_price'] = checked_price(data.get('oldPrice', data.get('originalPrice')), True)
+        if 'expectedPrice' in data and checked_price(data['expectedPrice'], True) != checked_price(item['price'], True):
+            return error_response('原价已变化，请刷新后重新预览', 409)
+        client, secret, _, _ = _get_store_info(store_id)
+        if not client:
+            return error_response('未配置 Ozon API 凭证', 409)
+        g.audit_store = store_id
+        g.audit_detail = f"售价 {item.get('price')} → {fields['price']} {store['currency']}"
+        payload = dict(fields, offer_id=str(offer), currency_code=store['currency'])
         try:
-            old_price_val = float(old_price)
-        except (ValueError, TypeError):
-            old_price_val = 0.0
-
-    item = OnlineProduct.find_by_id(item_id)
-    if not item:
-        return error_response("在线商品不存在", 404)
-
-    offer_id = item.get('ozonOfferId') or item.get('sku')
-    if not offer_id:
-        return error_response("该商品无 Ozon offer_id，无法更新价格", 400)
-
-    store_id = item.get('storeId')
-    g.audit_store = store_id
-    g.audit_detail = f"售价 {item.get('price')} → {price_val}"
-    client_id, api_key, _, _ = _get_store_info(store_id)
-    if not client_id:
-        return error_response("未配置 Ozon API 凭证", 409)
-
-    # 推送到 Ozon
-    price_item = {
-        'offer_id': str(offer_id),
-        'price': {
-            'price': f'{price_val:.2f}',
-        },
-    }
-    if old_price_val > 0:
-        price_item['price']['old_price'] = f'{old_price_val:.2f}'
-
-    try:
-        update_prices([price_item], client_id=client_id, api_key=api_key)
-    except OzonAPIError as e:
-        return ozon_error_response(f"推送到 Ozon 失败: {e.message}", e.status_code or 502)
-
-    # 更新本地
-    OnlineProduct.update(item_id, {
-        'price': price_val,
-        'originalPrice': old_price_val,
-    })
-    updated = OnlineProduct.find_by_id(item_id)
-    return success_response(data=updated, msg="价格已更新并推送到 Ozon")
+            reply = update_prices([payload], client_id=client, api_key=secret)
+        except OzonAPIError as exc:
+            return ozon_error_response(f'调价未确认，请先同步核对。{exc.message}', exc.status_code or 502)
+        status, reason = confirm_price(reply, payload, lambda: read_offer_price(offer, client, secret))
+        if status != 'verified':
+            return error_response(reason, 422 if status == 'failed' else 409, {'status': status})
+        changes = {'price': float(fields['price'])}
+        if 'old_price' in fields:
+            changes['originalPrice'] = float(fields['old_price'])
+        OnlineProduct.update(item_id, changes)
+        return success_response({**OnlineProduct.find_by_id(item_id), 'priceStatus': status}, reason)
 
 
 @online_product_bp.route('/online-products/<int:item_id>/stock', methods=['PUT'])
@@ -876,6 +851,12 @@ def update_online_product_stock(item_id):
         return error_response("未配置 Ozon API 凭证", 409)
 
     try:
+        if 'expectedStock' in data:
+            snapshot = inventory_snapshot(item, client_id, api_key)
+            current = next((w['present'] for w in snapshot['warehouses']
+                            if w['warehouseId'] == data.get('warehouseId') and not w['disabled']), None)
+            if current is None or current != data['expectedStock']:
+                return error_response('分仓库存已变化或无法确认，请重新预览', 409)
         intent = {'stockUpdateRequested': True, 'stock': data.get('stock'),
                   'stockWarehouseId': data.get('warehouseId') or data.get('warehouse_id')}
         if 'warehouses' in data:

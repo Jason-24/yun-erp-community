@@ -162,7 +162,7 @@ def update_published_product(product_id, updates, store_id=None):
     """独立更新已发布商品的价格/库存（不重新发布商品）
 
     适用于"已发布商品管理"场景：商品已在 Ozon 上架，仅需调整价格/库存。
-    通过 Ozon /v3/products/update-prices 和 /v3/products/update-stocks 接口实现。
+    价格逐项检查 /v1/product/import/prices 回执，并从 /v5/product/info/prices 回读。
 
     支持的 updates 格式参见 _build_price_stock_items。
 
@@ -211,14 +211,31 @@ def update_published_product(product_id, updates, store_id=None):
 
     errors = []
     price_result = None
+    price_verified = 0
     stock_result = None
 
     # 调用价格更新接口
     if prices_items:
+        from models.account import Store
+        from services.online_price import checked_price, confirm_price
+        from services.ozon_api import read_offer_price
+        store = Store.find_by_store_id(store_id)
+        if not store or not store.get('currency'):
+            raise ValueError('缺少店铺合同币种')
+        payloads = []
+        for row in prices_items:
+            fields = {key: checked_price(value, key == 'old_price') for key, value in row['price'].items()}
+            payloads.append(dict(fields, offer_id=row['offer_id'], currency_code=store['currency']))
         try:
-            service._ozon_rate_limiter.acquire(timeout=60)
-            price_result = update_prices(prices_items, client_id=client_id, api_key=api_key)
-            print(f'[已发布更新] 商品 {product_id} 价格更新 {len(prices_items)} 个 SKU')
+            price_result = update_prices(payloads, client_id=client_id, api_key=api_key)
+            for payload in payloads:
+                offer = payload['offer_id']
+                status, reason = confirm_price(price_result, payload,
+                                               lambda key=offer: read_offer_price(key, client_id, api_key))
+                if status == 'verified':
+                    price_verified += 1
+                else:
+                    errors.append(f'{offer} {reason}')
         except OzonAPIError as e:
             errors.append(f'价格更新失败: {e.message}')
             print(f'[已发布更新] 商品 {product_id} 价格更新失败: {e.message}')
@@ -241,19 +258,19 @@ def update_published_product(product_id, updates, store_id=None):
 
     # 同步更新本地商品数据
     local_update = {}
-    if updates.get('price') is not None and prices_items:
+    if updates.get('price') is not None and prices_items and price_verified == len(prices_items):
         local_update['price'] = updates['price']
-    if updates.get('oldPrice') is not None and prices_items:
+    if updates.get('oldPrice') is not None and prices_items and price_verified == len(prices_items):
         local_update['oldPrice'] = updates['oldPrice']
-    if isinstance(updates.get('skuList'), list):
-        # 合并 SKU 列表的价格/库存到本地
+    if isinstance(updates.get('skuList'), list) and not errors:
+        # 全部确认后再更新整组 SKU 的本地快照。
         local_update['skuList'] = updates['skuList']
     if local_update:
         Product.update(product_id, local_update)
 
     return {
         'updated': len(errors) == 0,
-        'priceUpdated': len(prices_items) if price_result else 0,
+        'priceUpdated': price_verified,
         'stockUpdated': len(stocks_items) if stock_result else 0,
         'priceResult': price_result,
         'stockResult': stock_result,

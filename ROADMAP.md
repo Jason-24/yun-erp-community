@@ -21,7 +21,7 @@
 以下方向需要先收集实际场景。欢迎通过[功能建议](https://github.com/Jason-24/yun-erp-community/issues/new?template=feature_request.yml)说明操作频率、失败代价和可用虚构数据验证的例子。
 
 - **安装诊断**。遇到端口占用或前端未构建时，能否直接指出失败环节和可执行的恢复步骤？
-- **备份演练**。能否在临时目录检查副本是否完整，且不运行正式调度器、不访问店铺？
+- **备份保留策略**。已支持[隔离恢复演练](docs/operations.md)，后续收集磁盘容量、保留份数和异地归档需求。
 - **扩展升级**。浏览器重启后配对失效时，如何让用户区分需要重新配对、服务未启动和版本不兼容？
 
 已合入的变化见[变更记录](CHANGELOG.md)。报告问题前请搜索[已有 Issue](https://github.com/Jason-24/yun-erp-community/issues)，安全问题请按[私密报告流程](SECURITY.md#报告问题)处理。

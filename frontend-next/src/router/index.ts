@@ -9,6 +9,22 @@ const routes: RouteRecordRaw[] = [
     redirect: '/home',
     children: [
       {
+        path: 'tasks', name: 'Tasks', component: () => import('@/views/TasksView.vue'),
+        meta: { title: '任务中心', group: '核心运营', permission: 'workspace.read' },
+      },
+      {
+        path: 'orders', name: 'Orders', component: () => import('@/views/OrdersView.vue'),
+        meta: { title: '订单管理', group: '店铺与数据', permission: 'orders.read' },
+      },
+      {
+        path: 'finance', name: 'Finance', component: () => import('@/views/FinanceView.vue'),
+        meta: { title: '结算与利润', group: '店铺与数据', permission: 'finance.read' },
+      },
+      {
+        path: 'backups', name: 'Backups', component: () => import('@/views/BackupsView.vue'),
+        meta: { title: '备份与恢复', group: '系统设置', permission: 'admin.manage' },
+      },
+      {
         path: 'home',
         name: 'Home',
         component: () => import('@/views/HomeView.vue'),

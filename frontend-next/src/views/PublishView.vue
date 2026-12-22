@@ -43,6 +43,7 @@
             type="primary"
             plain
             v-if="canSubmit"
+            :loading="submitting"
             @click="handleBatchSubmit"
           >
             批量重提 ({{ selectedIds.length }})
@@ -129,7 +130,7 @@
                 改资料
               </el-button>
               <el-button v-if="canSubmit" link type="primary" @click="handleRefresh(row.id)">复核</el-button>
-              <el-button v-if="canSubmit" link type="success" @click="handleSubmit(row.id)">重提</el-button>
+              <el-button v-if="canSubmit" :disabled="submitting" link type="success" @click="handleSubmit(row.id)">重提</el-button>
               <el-popconfirm v-if="canDelete" title="确定删除该条上架记录？" @confirm="handleDelete(row.id)">
                 <template #reference>
                   <el-button link type="danger">删除</el-button>
@@ -252,24 +253,34 @@ async function handleRefresh(id: string) {
   }
 }
 
-async function handleSubmit(id: string) {
-  const res = await erpApi.submitPublishRecord(id)
-  if (res.code === 200) {
-    ElMessage.success('已重新提交到 Ozon')
-    loadRecords()
-  } else {
-    ElMessage.error(res.msg || '提交失败')
-  }
+const submitting = ref(false)
+function handleSubmit(id: string) {
+  return resubmit([id])
 }
-
-async function handleBatchSubmit() {
-  const res = await erpApi.batchSubmitPublishRecords(selectedIds.value)
-  if (res.code === 200) {
-    ElMessage.success('批量提交成功')
-    loadRecords()
-  } else {
-    ElMessage.error(res.msg || '批量提交失败')
+function handleBatchSubmit() {
+  return resubmit([...selectedIds.value])
+}
+async function resubmit(ids: string[]) {
+  if (submitting.value || !ids.length) return
+  const selected = rows.value.filter(row => ids.includes(row.id))
+  const shops = new Map<string, number>()
+  for (const row of selected) {
+    const shop = [row.storeName, row.storeId].filter(Boolean).join(' · ') || '缺少目标店铺'
+    shops.set(shop, (shops.get(shop) || 0) + 1)
   }
+  const summary = [...shops].map(([shop, count]) => shop + '（' + count + ' 条）').join('、')
+  const ok = await ElMessageBox.confirm('按原店铺重新提交，可能更新线上商品。' + summary, '确认重提', { type: 'warning' }).catch(() => false)
+  if (!ok) return
+  submitting.value = true
+  const res = await erpApi.batchSubmitPublishRecords(ids)
+  submitting.value = false
+  if (!res.data?.results) return ElMessage.error(res.code < 0 ? '结果待确认，请先查看任务中心' : res.msg)
+  const failures = res.data.results.filter((r: any) => r.status !== 'submitted')
+  if (failures.length) {
+    const reasons = failures.map((r: any) => r.id + ' ' + r.error)
+    await ElMessageBox.alert([res.msg, ...reasons].join('；'), '重提结果', { type: 'warning' }).catch(() => {})
+  } else ElMessage.success(res.msg)
+  loadRecords()
 }
 
 async function handleDelete(id: string) {
