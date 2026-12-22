@@ -131,7 +131,8 @@ def create_app(config_class=Config):
         if os.environ.get('WERKZEUG_RUN_MAIN') == 'true' or os.environ.get('FLASK_DEBUG') != '1':
             try:
                 from services.scheduler_service import init_scheduler
-                init_scheduler()
+                with app.app_context():
+                    init_scheduler()
             except Exception as e:
                 print(f'[启动] 定时任务调度器初始化异常: {e}')
 

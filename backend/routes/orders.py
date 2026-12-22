@@ -108,7 +108,9 @@ def listing():
     base = ' FROM seller_postings p' + where
     if not finance:
         total = query('SELECT count(*) AS n' + base, args, one=True)['n']
-        sql = 'SELECT ' + fields + ',p.products,p.tracking,p.note,p.deadline,p.synced' + base
+        sql = 'SELECT ' + fields + """,p.products,p.tracking,p.note,p.deadline,p.synced,
+               EXISTS(SELECT 1 FROM fulfillment f WHERE f.store_id=p.store_id AND f.posting=p.posting
+               AND f.action='confirm' AND f.snapshot=p.products) acknowledged""" + base
         rows = query(sql + ' ORDER BY p.placed DESC,p.id DESC LIMIT ? OFFSET ?', [*args, size, (page-1)*size])
         return success_response({'total': total, 'list': [dict(row, products=json.loads(row['products'])) for row in rows]})
 
@@ -126,6 +128,7 @@ def listing():
     rows, shops, total = [], {}, 0
     sku_summary, unallocated = {}, 0
     report = params.get('report') == 'sku'
+    export = params.get('report') == 'export'
     with closing(get_connection()) as conn:
         conn.execute('BEGIN')
         for idx, raw in enumerate(conn.execute(sql + ' ORDER BY p.placed DESC,p.id DESC', args)):
@@ -141,7 +144,7 @@ def listing():
                 shop['profit'] += value
                 shop['confirmed'] += 1
                 shop['loss'] += int(value < 0)
-            visible = (page-1)*size <= idx < page*size
+            visible = export or (page-1)*size <= idx < page*size
             if visible or (report and facts['profit'] is not None):
                 products = json.loads(row.pop('products'))
                 lines = product_lines(products)
@@ -155,11 +158,16 @@ def listing():
                                      suggested=suggest(lines, profiles), items=items))
         unmatched = conn.execute('SELECT count(*)' + unlinked, tx_args).fetchone()[0]
         exceptions = [dict(r) for r in conn.execute('SELECT t.*,s.alias' + unlinked
-                                                   + ' ORDER BY t.occurred DESC LIMIT 100', tx_args)]
+                                                   + ' ORDER BY t.occurred DESC LIMIT 100 OFFSET ?',
+                                                   [*tx_args, max(0,int(params.get('exceptionsPage',1))-1)*100])]
     summary = {k: sum(s[k] for s in shops.values()) for k in ('confirmed', 'loss', 'profit')}
     summary['profit'] = str(summary['profit']) if summary['confirmed'] else None
     by_shop = [dict(s, profit=str(s['profit']) if s['confirmed'] else None) for s in shops.values()]
     ranking = sorted(sku_summary.values(), key=lambda item: item['profit'])
+    if export:
+        from services.draft_tools import spreadsheet
+        return spreadsheet('profit', [['店铺','包裹号','下单时间','核对状态','币种','净额','成本 CNY','利润 CNY']] + [
+            [r['alias'],r['posting'],r['placed'],r['state'],r['currency'],r['net'],r.get('expense'),r['profit']] for r in rows])
     return success_response(dict(list=rows, total=total, shops=by_shop, exceptions=exceptions,
                                  skuReport=ranking, unallocated=unallocated,
                                  unmatched=unmatched, **summary))

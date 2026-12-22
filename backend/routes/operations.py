@@ -67,7 +67,7 @@ def inspect_product(product, store, offers, warehouses, estimate, rate):
         if missing:
             warnings.append('需核对必填属性或自动补全值 ' + '、'.join(missing))
     skus = product.get('skus') or product.get('skuList') or [product]
-    stock, margins = False, []
+    stock, margins, quantities = False, [], []
     for index, sku in enumerate(skus, 1):
         if not isinstance(sku, dict):
             errors.append(f'第 {index} 个 SKU 格式无效')
@@ -112,6 +112,7 @@ def inspect_product(product, store, offers, warehouses, estimate, rate):
                         errors.append(f'{label} {exc}')
         if sku.get('stock') not in (None, ''):
             stock = True
+            quantities.append(f"{label} × {sku['stock']}")
             if not str(sku['stock']).isdecimal():
                 errors.append(f'{label} 库存须为非负整数')
             elif int(sku['stock']) == 0:
@@ -120,7 +121,7 @@ def inspect_product(product, store, offers, warehouses, estimate, rate):
         target = str(product.get('stockWarehouseId') or os.getenv('OZON_WAREHOUSE_ID') or '')
         if (target and target not in warehouses) or (not target and len(warehouses) != 1):
             warnings.append('仓库未明确或本地仓库快照不完整，请核对库存去向')
-    return {'title': product.get('title'), 'count': len(skus), 'errors': errors,
+    return {'title': product.get('title'), 'count': len(skus), 'errors': errors, 'quantities': quantities,
             'margin': f'{min(margins):.1%}' if margins else None,
             'warnings': warnings, 'updatedAt': product.get('updatedAt')}
 
@@ -136,8 +137,9 @@ def preflight():
     if not shop:
         raise ValueError('请选择目标店铺')
     offers = {}
-    warehouses = {str(w.get('warehouseId') or w.get('warehouse_id')) for w in store_warehouse.read(shop['id'])
-                  if not w.get('disabled')}
+    locations = {str(w.get('warehouseId') or w.get('warehouse_id')): w.get('name') or ''
+                 for w in store_warehouse.read(shop['id']) if not w.get('disabled') and (w.get('warehouseId') or w.get('warehouse_id'))}
+    warehouses = set(locations)
     scope, args = business_filter('products')
     products = {r['id']: json.loads(r['data']) for r in query(
         'SELECT id,data FROM products WHERE id IN (SELECT value FROM json_each(?))'
@@ -153,7 +155,7 @@ def preflight():
         for row in existing:
             code = row['ozon_offer_id']
             offers[code][1].append(f'{code} 已有在线商品，可能覆盖原资料')
-    return success_response({'rows': rows, 'store': shop['alias'], 'currency': shop['currency'],
+    return success_response({'rows': rows, 'warehouses': locations, 'store': shop['alias'], 'currency': shop['currency'],
                              'authorized': shop['auth_status'] == 'active'})
 
 
@@ -252,7 +254,10 @@ def control_batch(batch_id, action):
     jobs = work_queue.batches(pk=batch_id)
     if not jobs:
         return error_response('找不到该任务', 404)
-    work_queue.control(batch_id, action)
+    if action == 'reconcile':
+        work_queue.reconcile(batch_id)
+    else:
+        work_queue.control(batch_id, action)
     g.audit_store, g.audit_target = jobs[0]['storeId'], batch_id
     g.audit_detail = action
     if action in ('resume', 'retry'):

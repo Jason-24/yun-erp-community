@@ -199,7 +199,21 @@ def _orders_sync():
     return run()
 
 
+def _merchant_sync():
+    from services.shop_plans import run
+    if _merchant_app is None:
+        return run()
+    with _merchant_app.app_context():
+        return run()
+
+
+_merchant_app = None
 JOB_REGISTRY = {
+    'merchant_sync': {
+        'name': '店铺运营计划', 'category': 'business',
+        'description': '按运营中心的店铺设置同步商品、库存、销量、流水、退货与广告，发送已启用的邮件提醒。',
+        'default_cron': '*/5 * * * *', 'default_enabled': False, 'func': _merchant_sync,
+    },
     'orders_sync': {
         'name': '订单自动同步', 'category': 'business',
         'description': '在订单管理选择店铺和履约方式。默认每 15 分钟增量同步，每日回查最近 7 天，停机缺口自动补拉。',
@@ -448,7 +462,10 @@ def _get_cron_trigger(job_id, spec):
 
 def init_scheduler():
     """初始化并启动调度器（在应用工厂中调用一次）"""
-    global _scheduler
+    global _scheduler, _merchant_app
+    from flask import has_app_context, current_app
+    if has_app_context():
+        _merchant_app = current_app._get_current_object()
     if _scheduler is not None:
         return
 

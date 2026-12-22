@@ -845,7 +845,7 @@ class PublishService:
     MAX_RECOVER_ATTEMPTS = 2
 
     @staticmethod
-    def create_task(product_id, platform='ozon', store_id=None, publish_mode=None, price_offset=0):
+    def create_task(product_id, platform='ozon', store_id=None, publish_mode=None, price_offset=0, inventory_target=None, reviewed_at=None):
         """创建发布任务并异步提交到 Ozon
 
         流程（全异步，HTTP 请求立即返回）：
@@ -880,6 +880,8 @@ class PublishService:
             if not row:
                 raise ValueError(f'商品不存在: {product_id}')
             product = json.loads(row['data'])
+            if reviewed_at is not None and reviewed_at != product.get('updatedAt'):
+                raise ValueError('商品已变化，请重新检查库存')
             active = conn.execute(
                 "SELECT data FROM publish_tasks WHERE product_id=? AND status IN ('pending','processing')",
                 (product_id,),
@@ -900,6 +902,12 @@ class PublishService:
                 'stockRequest': _publish_stock_snapshot(product),
                 'error': None, 'ozonProductId': None, 'ozonTaskId': None,
             }
+            if inventory_target is not None:
+                task['inventoryTarget'] = inventory_target
+                if inventory_target == 'skip':
+                    task['stockRequest'] = {}
+                else:
+                    task['stockRequest']['stockWarehouseId'] = inventory_target
             write_record(conn, 'publish_tasks', task, insert=True)
             product.update(publishStatus='processing', publishTaskId=task['id'], updatedAt=now)
             write_record(conn, 'products', product)
@@ -982,7 +990,7 @@ class PublishService:
             current.update(status='pending', error=None, errors=[], updatedAt=now, attemptStartedAt=now)
             current.update(_publish_stage_fields(None, 'queued', '重试任务已进入队列，等待后台处理'),
                            imageProgress=None, skuProgress=[], completedAt=None, stockPush=None, stockPushed=False,
-                           stockRequest=_publish_stock_snapshot(product),
+                           stockRequest=task['stockRequest'] if 'inventoryTarget' in task else _publish_stock_snapshot(product),
                            lastCheckedAt=None, lastCheckSucceeded=None, queryLastError=None,
                            checkMessage=None, platformStatuses=[], platformProducts=[])
             product.update(publishStatus='processing', publishTaskId=task_id, updatedAt=now)

@@ -58,7 +58,10 @@ def prepare(kind, shop, data):
     if len(set(offers.values())) != len(rows):
         raise ValueError('商品不属于目标店铺或货号重复')
     steps = []
-    limits = price_limits(shop['id']) if kind == 'price' else None
+    if kind == 'price':
+        from services.merchant import price_guard
+        limits = price_limits(shop['id'])
+        guard_offer = price_guard(shop['id'], offers.values())
     for row in rows:
         key = str(row['id'])
         offer = offers.get(key)
@@ -70,6 +73,7 @@ def prepare(kind, shop, data):
                 raise ValueError('币种已变化，请重新预览')
             body = dict(expectedPrice=checked_price(before, True), price=checked_price(after),
                         currency=shop['currency'])
+            guard_offer(offer, body['price'], shop['currency'])
             check_limits(limits, body['price'], shop['currency'], body['expectedPrice'])
         else:
             warehouse = data.get('warehouseId')
@@ -253,6 +257,59 @@ def _perform(job, payload):
     return 'failed', result['msg'], code in (401, 403, 429)
 
 
+def _readback(job, payload):
+    """An uncertain write can only be resolved with a fresh read, never a replay."""
+    from models.online_product import OnlineProduct
+    from routes.online_product_routes import _get_store_info, inventory_snapshot
+    from services.ozon_api import read_offer_price
+
+    shop = query('SELECT * FROM stores WHERE id=?', (job['store_id'],), one=True)
+    item = OnlineProduct.find_by_id(payload['item'])
+    if (not shop or not _authorized(job) or shop_binding(shop) != payload['shopBinding']
+            or not item or str(item['storeId']) != str(shop['id'])
+            or str(item.get('ozonOfferId') or item.get('sku')) != payload['offer']):
+        return 'uncertain', '店铺、货号或授权已变化，未回读'
+    client, secret, _, _ = _get_store_info(shop['id'])
+    if not client or not secret:
+        return 'uncertain', '店铺凭证不可用'
+    body = payload['body']
+    if job['kind'] == 'stock':
+        snapshot = inventory_snapshot(item, client, secret, refresh=True)
+        actual = next((w['present'] for w in snapshot['warehouses']
+                       if w['warehouseId'] == body['warehouseId'] and not w['disabled']), None)
+        matches = type(actual) is int and actual == body['stock']
+        changes = {'stock': snapshot['totalPresent']} if snapshot.get('totalPresent') is not None else {}
+    else:
+        result = read_offer_price(payload['offer'], client, secret) or {}
+        actual = result.get('price')
+        matches = (result.get('currency_code') == body['currency'] == shop['currency']
+                   and checked_price(actual, True) == body['price'])
+        changes = {'price': float(body['price'])}
+    if not matches:
+        return 'uncertain', f'回读值 {actual}，未确认与目标一致，不重发'
+    if changes:
+        OnlineProduct.update(item['id'], changes)
+    return 'success', '回读与目标一致，未重复提交'
+
+
+def reconcile(pk, resuming=False):
+    job = query('SELECT * FROM work_batches WHERE id=?', (pk,), one=True)
+    if not job or job['kind'] not in WRITES or (not resuming and job['status'] in ('queued', 'running')):
+        raise ValueError('请在任务暂停或结束后核对')
+    steps = query("SELECT * FROM work_steps WHERE batch=? AND status='uncertain' ORDER BY seq LIMIT 100", (pk,))
+    for step in steps:
+        try:
+            status, message = _readback(job, json.loads(step['payload']))
+        except Exception:
+            status, message = 'uncertain', '回读失败，请稍后核对'
+        execute("""UPDATE work_steps SET status=?,message=? WHERE batch=? AND seq=? AND status='uncertain'""",
+                (status, message, pk, step['seq']))
+    execute("""UPDATE work_batches SET updated=?,progress='已重新回读',
+               status=CASE WHEN status='partial' AND NOT EXISTS
+               (SELECT 1 FROM work_steps WHERE batch=? AND status<>'success') THEN 'success' ELSE status END
+               WHERE id=?""", (now(), pk, pk))
+
+
 def _claim(pk):
     with closing(get_connection()) as conn, conn:
         conn.execute('BEGIN IMMEDIATE')
@@ -271,6 +328,9 @@ def _claim(pk):
 
 def run(job):
     pk = job['id']
+    # Recheck interrupted writes after explicit resume, without replaying them.
+    interrupted = job['kind'] in WRITES and query(
+        "SELECT 1 FROM work_steps WHERE batch=? AND status='uncertain' LIMIT 1", (pk,), one=True)
     while (step := _claim(pk)) is not None:
         payload = json.loads(step['payload'])
         try:
@@ -283,6 +343,12 @@ def run(job):
         except Exception:
             status = 'uncertain' if payload.get('writing') else 'failed'
             message, halt = '执行异常，请核对后处理', True
+        if status == 'uncertain':
+            try:
+                status, message = _readback(job, payload)
+                halt = status != 'success'
+            except Exception:
+                message = '回读失败，请稍后核对，未重发'
         with closing(get_connection()) as conn, conn:
             conn.execute('UPDATE work_steps SET status=?,message=? WHERE batch=? AND seq=?',
                          (status, message[:300], pk, step['seq']))
@@ -300,6 +366,9 @@ def run(job):
                                 SELECT id,username,role,'worker',?,'POST','/api/tasks/batches',?,?,?
                                 FROM accounts WHERE id=?""",
                              (KINDS[job['kind']][0], target, detail[:512], 200 if status == 'success' else 409, job['owner']))
+
+    if interrupted:
+        reconcile(pk, resuming=True)
 
 
 def _drain(app):

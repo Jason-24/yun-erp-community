@@ -30,6 +30,7 @@ from routes.operations import operations_bp
 from routes.orders import orders_bp
 from routes.backups import backups_bp
 from routes.messages import messages_bp
+from routes.merchant_routes import merchant_bp
 
 
 def register_blueprints(app):
@@ -60,4 +61,5 @@ def register_blueprints(app):
     app.register_blueprint(operations_bp, url_prefix='/api')
     app.register_blueprint(orders_bp, url_prefix='/api')
     app.register_blueprint(backups_bp, url_prefix='/api')
+    app.register_blueprint(merchant_bp, url_prefix='/api')
     app.register_blueprint(messages_bp, url_prefix='/api')

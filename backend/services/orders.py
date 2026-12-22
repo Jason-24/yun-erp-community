@@ -66,7 +66,7 @@ def synchronize(store, client, secret, start, end, scheme, currency, progress=No
         raise ValueError('请选择 FBS 或 FBO')
     if finance and currency not in ('RUB', 'CNY', 'USD', 'EUR', 'KZT', 'BYN'):
         raise ValueError('请先核对账单原币，避免错误换算')
-    records = {}
+    records, refunds = {}, {}
     size = 100
     for page in range(1, 101):
         if progress:
@@ -97,6 +97,8 @@ def synchronize(store, client, secret, start, end, scheme, currency, progress=No
                 raise ValueError('平台记录无效，本次未写入')
             entry = normalize_transaction(row, store, currency) if finance else normalize_posting(row, scheme, store)
             records[entry[1]] = entry
+            if finance:
+                refunds[entry[1]] = row.get('type') == 'returns' or 'return' in str(row.get('operation_type','')).lower()
         if not more:
             break
         if len(records) == previous:
@@ -117,6 +119,14 @@ def synchronize(store, client, secret, start, end, scheme, currency, progress=No
         before_commit()
     with closing(get_connection()) as conn, conn:
         conn.executemany(sql, records.values())
+        for operation, refund in refunds.items():
+            conn.execute('INSERT OR IGNORE INTO refund_keys VALUES(?,?)' if refund else
+                         'DELETE FROM refund_keys WHERE store_id=? AND operation=?', (store, operation))
+            conn.execute("""UPDATE seller_transactions SET posting=(SELECT target FROM ledger_assignments
+                         WHERE store_id=? AND operation=? AND original=seller_transactions.posting)
+                         WHERE store_id=? AND operation=? AND EXISTS (SELECT 1 FROM ledger_assignments
+                         WHERE store_id=? AND operation=? AND original=seller_transactions.posting)""",
+                         (store,operation,store,operation,store,operation))
     return len(records)
 
 

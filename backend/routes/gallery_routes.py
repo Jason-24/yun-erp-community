@@ -483,6 +483,8 @@ def generate_ai_images():
         return error_response('请先在模型管理配置支持图片生成的 API', 400)
     model = str(body.get('model') or '').strip() or 'gpt-image-1'
     payload = {'model': model, 'prompt': prompt, 'n': count, 'size': size}
+    if body.get('transparent'):
+        payload.update(background='transparent',output_format='png')
     reference = str(body.get('referenceUrl') or '').strip()
     if reference:
         try:

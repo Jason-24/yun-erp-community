@@ -26,9 +26,11 @@ def check_limits(limits, price, currency, original=None):
 def verify_before_write(shop, payloads, client, secret, *, expected=None, creating=False):
     """Validate all SKUs before sending any write. Only a confirmed absent offer may be new."""
     from services.ozon_api import read_offer_price
+    from services.merchant import price_guard
+
     limits = price_limits(shop['id'])
-    if not limits and expected is None:
-        return
+    payloads = list(payloads)
+    guard_offer = price_guard(shop['id'], (p.get('offer_id') for p in payloads if p.get('price') is not None))
     if limits and limits['currency'] != shop['currency']:
         raise ValueError('店铺币种已改变，请重新配置调价保护')
     for payload in payloads:
@@ -37,6 +39,7 @@ def verify_before_write(shop, payloads, client, secret, *, expected=None, creati
             continue
         currency = payload.get('currency_code') or shop['currency']
         check_limits(limits, price, currency)
+        guard_offer(payload.get('offer_id'), price, currency)
         if expected is None and (not limits or limits['max_drop'] is None):
             continue
         offer = payload.get('offer_id')

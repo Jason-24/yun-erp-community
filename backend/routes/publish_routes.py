@@ -35,6 +35,16 @@ def submit_publish():
     if not store_id:
         return error_response('请选择要发布到的 Ozon 店铺')
 
+    options = {}
+    if 'inventoryTarget' in data:
+        from models.account import Store
+        from models.store_warehouse import read
+        target = data['inventoryTarget']
+        shop = Store.find_by_store_id(str(store_id))
+        if not shop or (target != 'skip' and target not in [
+                str(w.get('warehouseId') or w.get('warehouse_id')) for w in read(shop['id']) if not w.get('disabled')]):
+            raise ValueError('请同步并重新选择库存仓库')
+        options['inventory_target'] = target
     g.audit_target = f'平台店铺 {store_id} · {len(product_ids)} 件商品'
     g.audit_detail = '、'.join(product_ids[:10])
     tasks = []
@@ -51,8 +61,10 @@ def submit_publish():
             continue
 
         try:
+            if 'inventoryTarget' in data:
+                options['reviewed_at'] = product.get('updatedAt')
             task = PublishService.create_task(
-                pid, platform, store_id=store_id, publish_mode=publish_mode, price_offset=price_offset,
+                pid, platform, store_id=store_id, publish_mode=publish_mode, price_offset=price_offset, **options,
             )
         except ValueError as exc:
             task = {'id': None, 'status': 'failed', 'productId': pid, 'error': str(exc)}

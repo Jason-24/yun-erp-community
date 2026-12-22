@@ -481,9 +481,10 @@ CREATE INDEX IF NOT EXISTS idx_online_products_grp ON online_products(grp);
 CREATE INDEX IF NOT EXISTS idx_online_products_updated ON online_products(updated_at);
 -- A restock followed by another shortage of the same quantity is a new alert.
 CREATE INDEX IF NOT EXISTS idx_message_marks_event ON message_marks(event_key);
-CREATE TRIGGER IF NOT EXISTS reset_stock_message
+DROP TRIGGER IF EXISTS reset_stock_message;
+CREATE TRIGGER reset_stock_message
 AFTER UPDATE OF stock, status ON online_products
-WHEN OLD.stock BETWEEN 0 AND 5 AND OLD.status IN ('onsale','ready')
+WHEN OLD.status IN ('onsale','ready')
      AND (NEW.stock <> OLD.stock OR NEW.status NOT IN ('onsale','ready'))
 BEGIN
     DELETE FROM message_marks WHERE event_key='stock:'||OLD.id||':'||OLD.stock;
@@ -551,6 +552,67 @@ CREATE TABLE IF NOT EXISTS products (
     data            TEXT NOT NULL DEFAULT '{}',            -- 完整商品 JSON（含 skuList/attributes/images 等嵌套字段）
     created_at      TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS sku_rules (
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE, offer TEXT NOT NULL,
+    threshold INTEGER NOT NULL DEFAULT 5, days INTEGER NOT NULL DEFAULT 14,
+    margin TEXT, fee TEXT NOT NULL, previous_freight TEXT, link TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(store_id,offer)
+);
+CREATE TRIGGER IF NOT EXISTS track_freight AFTER UPDATE OF freight ON sku_costs
+WHEN OLD.freight<>NEW.freight AND substr(NEW.sku_key,1,6)='offer:'
+BEGIN
+    INSERT INTO sku_rules(store_id,offer,fee,previous_freight) VALUES(NEW.store_id,substr(NEW.sku_key,7),'0',OLD.freight)
+    ON CONFLICT(store_id,offer) DO UPDATE SET previous_freight=OLD.freight;
+END;
+CREATE TABLE IF NOT EXISTS shop_plans (
+    store_id INTEGER PRIMARY KEY REFERENCES stores(id) ON DELETE CASCADE,
+    binding TEXT NOT NULL, config TEXT NOT NULL, history TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS purchase_suppliers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, contact TEXT NOT NULL, UNIQUE(store_id,name)
+);
+CREATE TABLE IF NOT EXISTS purchase_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    supplier INTEGER NOT NULL REFERENCES purchase_suppliers(id) ON DELETE CASCADE,
+    offer TEXT NOT NULL, quantity INTEGER NOT NULL, received INTEGER NOT NULL DEFAULT 0,
+    purchase TEXT NOT NULL, freight TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS receipts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, po INTEGER NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
+    quantity INTEGER NOT NULL, received_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS seller_returns (
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE, return_id TEXT NOT NULL,
+    posting TEXT NOT NULL, offer TEXT NOT NULL, reason TEXT NOT NULL, state TEXT NOT NULL, changed TEXT NOT NULL,
+    PRIMARY KEY(store_id,return_id)
+);
+CREATE TABLE IF NOT EXISTS fulfillment (
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE, posting TEXT NOT NULL,
+    action TEXT NOT NULL, snapshot TEXT NOT NULL, outcome TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(store_id,posting,action,snapshot)
+);
+CREATE TABLE IF NOT EXISTS ad_daily (
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE, day TEXT NOT NULL,
+    campaign TEXT NOT NULL, title TEXT NOT NULL, spend TEXT NOT NULL, revenue TEXT NOT NULL,
+    PRIMARY KEY(store_id,day,campaign)
+);
+CREATE TABLE IF NOT EXISTS refund_keys (
+    store_id INTEGER NOT NULL, operation TEXT NOT NULL, PRIMARY KEY(store_id,operation),
+    FOREIGN KEY(store_id,operation) REFERENCES seller_transactions(store_id,operation) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS ledger_assignments (
+    store_id INTEGER NOT NULL, operation TEXT NOT NULL, original TEXT NOT NULL,
+    target TEXT NOT NULL, PRIMARY KEY(store_id,operation),
+    FOREIGN KEY(store_id,operation) REFERENCES seller_transactions(store_id,operation) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS draft_requests (
+    owner INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    token TEXT NOT NULL, digest TEXT NOT NULL,
+    product TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    PRIMARY KEY(owner,token)
 );
 
 CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);

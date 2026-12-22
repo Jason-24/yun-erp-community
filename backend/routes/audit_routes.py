@@ -9,6 +9,8 @@ from utils.validators import extract_pagination
 audit_bp = Blueprint('audit', __name__)
 
 _ACTIONS = {
+    'merchant.save': '店铺运营操作', 'merchant.draft_batch': '批量商品工具', 'merchant.draft_import': '导入商品',
+    'merchant.assign': '匹配流水', 'merchant.reconcile': '批量核对成本',
     'orders.configure_auto_sync': '配置订单自动同步', 'online_products.set_price_limits': '设置调价保护',
     'messages.change_messages': '管理业务消息',
     'orders.set_sku_costs': '维护商品采购成本', 'operations.submit_batch': '创建后台任务',

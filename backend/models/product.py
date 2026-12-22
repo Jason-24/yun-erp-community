@@ -46,13 +46,23 @@ class BaseModel:
         return json.loads(row['data']) if row else None
 
     @classmethod
-    def create(cls, data):
+    def create(cls, data, *, draft=None):
         data = {**data, 'id': cls.generate_id(),
                 'createdAt': cls.now_iso(), 'updatedAt': cls.now_iso()}
         conn = get_connection()
         try:
             with conn:
+                if draft:
+                    conn.execute('BEGIN IMMEDIATE')
+                    prior = conn.execute('SELECT * FROM draft_requests WHERE owner=? AND token=?', draft[:2]).fetchone()
+                    if prior:
+                        prior_product = cls.find_by_id(prior['product'])
+                        if not prior_product or prior['digest'] != draft[2] or prior_product.get('storeId') != data.get('storeId'):
+                            raise ValueError('该草稿已保存，请回采集箱核对后继续编辑')
+                        return prior_product
                 write_record(conn, cls.TABLE, data, insert=True)
+                if draft:
+                    conn.execute('INSERT INTO draft_requests VALUES(?,?,?,?)', (*draft, data['id']))
         finally:
             conn.close()
         return data
@@ -148,7 +158,7 @@ class Product(BaseModel):
         return [json.loads(row['data']) for row in rows], total
 
     @classmethod
-    def create(cls, data):
+    def create(cls, data, *, draft=None):
         """创建商品，设置默认字段"""
         defaults = {
             "status": "unpublished",       # unpublished/scheduled/published
@@ -202,7 +212,7 @@ class Product(BaseModel):
             "barcodes": [],
         }
         defaults.update(data)
-        return super().create(defaults)
+        return super().create(defaults, draft=draft)
 
     @classmethod
     def get_status_stats(cls, store_id=''):

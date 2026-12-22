@@ -53,7 +53,7 @@ RULES = {
     'orders.write': ['PUT /api/orders/<int:order_id>/note'],
     'finance.read': ['GET /api/finance'],
     'finance.write': ['POST /api/finance/sync', 'PUT /api/orders/<int:order_id>/cost',
-                      'POST /api/finance/batches', 'PUT /api/finance/sku-costs',
+                      'POST /api/finance/batches', 'POST /api/finance/reconcile', 'POST /api/finance/assign', 'PUT /api/finance/sku-costs',
                       'PUT /api/orders/<int:order_id>/actuals'],
     'password.change': ['PUT /api/auth/password'],
     'media.read': ['GET /api/image_proxy', 'GET /uploads/<path:filename>', 'GET /api/gallery/files/<path:filename>'],

@@ -10,7 +10,9 @@ from utils.store_scope import local_filter
 
 ACTIONABLE = """p.scheme='FBS' AND p.status IN
     ('awaiting_approve','awaiting_verification','awaiting_packaging','awaiting_deliver','arbitration')"""
-LOW_STOCK = "status IN ('onsale','ready') AND stock BETWEEN 0 AND 5"
+LOW_STOCK = """status IN ('onsale','ready') AND stock BETWEEN 0 AND
+    coalesce((SELECT threshold FROM sku_rules r WHERE r.store_id=online_products.store_id
+    AND r.offer=coalesce(nullif(online_products.ozon_offer_id,''),online_products.sku)),5)"""
 BEIJING = timezone(timedelta(hours=8))
 
 
@@ -64,7 +66,7 @@ def overview(permissions, selected):
                 " ORDER BY julianday(p.deadline) IS NULL,julianday(p.deadline),p.id LIMIT 5", args)]
         if 'online.read' in permissions:
             stock = f""" FROM online_products p JOIN stores s ON s.id=p.store_id
-                          WHERE {where} AND {LOW_STOCK}"""
+                          WHERE {where} AND {LOW_STOCK.replace('online_products.', 'p.')}"""
             data['stock'] = dict(conn.execute(
                 "SELECT count(*) total,coalesce(sum(stock=0),0) empty" + stock, args).fetchone())
             data['stock']['list'] = [dict(r) for r in conn.execute(

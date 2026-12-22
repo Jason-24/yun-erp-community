@@ -29,7 +29,7 @@ def stock_items(product, imported_items):
         if not offer or raw in (None, ''):
             continue
         rows.append((offer, raw))
-    if not rows and len(identities) == 1 and product.get('stock') not in (None, ''):
+    if not any('stock' in s for s in skus if isinstance(s, dict)) and len(identities) == 1 and product.get('stock') not in (None, ''):
         rows.append((next(iter(identities)), product['stock']))
     result = []
     seen = set()

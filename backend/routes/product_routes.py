@@ -46,7 +46,7 @@ small{color:#7c8ba1} @media(prefers-color-scheme:dark){body{background:#101722;c
 # 商品可更新字段白名单（保护 id/createdAt 等不可变字段，防止写入任意字段）
 ALLOWED_UPDATE_FIELDS = {
     # 基础信息
-    'title', 'price', 'priceRange', 'oldPrice', 'oldPriceMode', 'description', 'plainDescription',
+    'title', 'price', 'priceRange', 'oldPrice', 'oldPriceMode', 'description', 'plainDescription', 'keywords',
     'brand', 'barcode', 'currencyCode', 'currency', 'vatRate', 'mergeCode', 'offerId',
     'model_id', 'modelId', 'publishMode', 'publish_mode',
     # Publishing state is owned by PublishService, never by an editor snapshot.
@@ -407,7 +407,16 @@ def _clean_marketplace_product(product_data):
         sku['offerId'] = clean_text(sku.get('offerId') or sku.get('offer_id') or sku_code)
         sku['sourcePrice'] = source_price
         sku['price'] = number(sku.get('price'))
-        sku['stock'] = max(0, number(sku.get('stock'), integer=True))
+        if sku.get('stock') in ('', None):
+            sku['stock'] = None
+        elif str(sku['stock']).strip().isdecimal():
+            sku['stock'] = int(sku['stock'])
+        elif product_data.get('platform') != 'manual' and re.fullmatch(r'\d+\s*(件|个|pcs?)', str(sku['stock']).strip(), re.I):
+            sku['stock'] = number(sku['stock'], integer=True)
+        elif product_data.get('platform') == 'manual':
+            raise ValueError('库存须为非负整数，留空表示不修改')
+        else:
+            sku['stock'] = None
         sku['title'] = clean_text(sku.get('title') or sku.get('name'))
         sku['combo'] = sku.get('combo') if isinstance(sku.get('combo'), dict) else {}
         sku_images = sku.get('images') or []
@@ -1034,6 +1043,14 @@ def collect_product():
     if not data:
         return error_response("请求体不能为空")
 
+    draft = data.pop('draftRequest', None)
+    if draft is not None:
+        if (not isinstance(draft, str) or not re.fullmatch(r'[\w-]{16,80}', draft)
+                or data.get('platform') != 'manual' or g.scope != 'web'):
+            raise ValueError('草稿请求编号无效')
+        import hashlib
+        digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+        draft = (g.user['id'], draft, digest)
     # Marketplace data must be normalized before validation and persistence.
     # Different page versions return prices, attributes and SKU rows in
     # incompatible shapes; storing those raw values breaks ERP backfill.
@@ -1560,7 +1577,7 @@ def collect_product():
     if collection_pricing:
         from services.collection_pricing_service import pricing_confirmation_updates
         product_data.update(pricing_confirmation_updates(product_data, collection_pricing))
-    product = Product.create(product_data)
+    product = Product.create(product_data, draft=draft) if draft else Product.create(product_data)
     g.audit_target = f"商品 #{product['id']}"
     g.audit_detail = f'平台店铺 {target_store}' if target_store else '未分配店铺'
     print(f'[采集] 商品创建成功: id={product.get("id")}')
