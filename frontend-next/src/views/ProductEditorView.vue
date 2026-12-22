@@ -266,6 +266,11 @@
                 </div>
               </el-form-item>
 
+              <el-form-item :label="t('搜索关键词')">
+                <el-input v-model="form.keywords" type="textarea" :rows="2" maxlength="12000"
+                  :placeholder="t('保存在本地草稿，供撰写标题和简介时参考')" />
+              </el-form-item>
+
               <el-form-item :label="t('图文富内容')">
                 <div style="width: 100%">
                   <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px">
@@ -392,7 +397,7 @@
 
               <el-table-column :label="t('库存')" width="82">
                 <template #default="{ row }">
-                  <el-input-number v-model="row.stock" :min="0" :step="1" :controls="false" style="width: 100%" />
+                  <el-input-number v-model="row.stock" :placeholder="t('留空不改')" :min="0" :step="1" :controls="false" style="width: 100%" />
                 </template>
               </el-table-column>
 
@@ -637,6 +642,7 @@ const aiLanguage = ref('ru')
 const form = reactive({
   title: '',
   description: '',
+  keywords: '',
   richContent: '',
   mergeCode: '',
   group: '',
@@ -803,7 +809,7 @@ async function loadProduct() {
       sourcePrice: 0,
       price: 0,
       oldPrice: 0,
-      stock: 100,
+      stock: undefined,
       weight: 0,
       length: 0,
       width: 0,
@@ -831,6 +837,7 @@ async function loadProduct() {
     categorySelection.value = undefined
     form.title = p.title || ''
     form.description = p.description || ''
+    form.keywords = typeof p.keywords === 'string' ? p.keywords : ''
     form.richContent = typeof p.richContent === 'string' ? p.richContent : (p.richContent ? JSON.stringify(p.richContent, null, 2) : '')
     form.mergeCode = p.mergeCode || ''
     form.group = p.group || ''
@@ -860,7 +867,7 @@ async function loadProduct() {
 
     const skus = Array.isArray(p.skus) && p.skus.length
       ? p.skus
-      : [{ price: p.price || 0, oldPrice: p.oldPrice || 0, stock: p.stock ?? 100, weight: p.weight || 0, length: p.length || 0, width: p.width || 0, height: p.height || 0, images: [...form.images] }]
+      : [{ price: p.price || 0, oldPrice: p.oldPrice || 0, stock: p.stock, weight: p.weight || 0, length: p.length || 0, width: p.width || 0, height: p.height || 0, images: [...form.images] }]
 
     form.skus = skus.map((s: any) => {
       const imgs = Array.isArray(s.images) && s.images.length ? [...s.images] : (s.image ? [s.image] : [])
@@ -872,7 +879,7 @@ async function loadProduct() {
         sourcePrice: Number(s.sourcePrice || p.sourcePrice || 0),
         price: Number(s.price || 0),
         oldPrice: Number(s.oldPrice || 0),
-        stock: Number(s.stock ?? 100),
+        stock: s.stock == null || s.stock === '' ? undefined : Number(s.stock),
         weight: Number(s.weight || 0),
         length: Number(s.length || s.depth || 0),
         width: Number(s.width || 0),
@@ -1059,7 +1066,7 @@ function addSkuRow() {
     sourcePrice: base?.sourcePrice || 0,
     price: base?.price || 0,
     oldPrice: base?.oldPrice || 0,
-    stock: 100,
+    stock: undefined,
     weight: base?.weight || 0,
     length: base?.length || 0,
     width: base?.width || 0,
@@ -1199,8 +1206,10 @@ function buildPayload() {
     ...base,
     store: undefined,
     storeId: undefined,
+    stock: null,
     title: form.title.trim(),
     description: form.description.trim(),
+    keywords: form.keywords.trim(),
     richContent: form.richContent.trim(),
     mergeCode: form.mergeCode.trim(),
     group: form.group.trim(),
@@ -1228,6 +1237,7 @@ function buildPayload() {
     images: form.images.length ? form.images : (firstSku?.images || []),
     skus: form.skus.map((s) => ({
       ...s,
+      stock: s.stock ?? null,
       image: s.images?.[0] || s.image || '',
       imagesAuthoritative: true,
     })),
@@ -1235,6 +1245,7 @@ function buildPayload() {
   }
 }
 
+const draftRequest = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2,'0')).join('')
 async function saveDraft(closeAfter: boolean, openPublishAfter = false) {
   if (!active.value || route.path !== editorPath || saving.value || loading.value || attrLoading.value) return false
   if (productId.value && String(rawProduct.value?.id) !== productId.value) {
@@ -1249,7 +1260,7 @@ async function saveDraft(closeAfter: boolean, openPublishAfter = false) {
     const creating = !productId.value
     if (creating && !payload.title) payload.title = t('新建商品')
     const res = creating
-      ? await erpApi.collectProduct({ ...payload, platform: 'manual', storeId: appStore.activeStore?.store_id })
+      ? await erpApi.collectProduct({ ...payload, draftRequest, platform: 'manual', storeId: appStore.activeStore?.store_id })
       : await erpApi.updateProduct(productId.value, payload)
     if (disposed) return false
     if (res.code !== 200 || (creating && !res.data?.id)) {

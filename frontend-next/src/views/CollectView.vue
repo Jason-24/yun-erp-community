@@ -12,6 +12,7 @@
           </button>
         </div>
         <div class="list-actions">
+          <DraftTools v-if="session.canManage" :ids="selectedIds" @saved="loadProducts"/>
           <ListDisplay />
           <el-button :icon="Refresh" :loading="loading" @click="loadProducts">{{ t('刷新') }}</el-button>
           <el-button v-if="!readOnly" type="primary" :icon="Plus" @click="createManualProduct">{{ t('新建商品') }}</el-button>
@@ -207,6 +208,7 @@ import { erpApi } from '@/api/erp'
 import { currencySymbol } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 
+import DraftTools from '@/components/DraftTools.vue'
 import ListDisplay from '@/components/ListDisplay.vue'
 import PublishCheck from '@/components/PublishCheck.vue'
 import ProductThumb from '@/components/ProductThumb.vue'

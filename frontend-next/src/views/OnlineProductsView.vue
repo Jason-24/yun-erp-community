@@ -276,7 +276,7 @@ const statusTabs = computed(() => [
   { label: t('全部在线'), value: '', count: stats.value.total ?? total.value },
   { label: t('在售中'), value: 'onsale', count: stats.value.onsale ?? 0 },
   { label: t('准备销售'), value: 'ready', count: stats.value.ready ?? 0 },
-  { label: t('待补货 ≤5'), value: 'low_stock', count: query.status === 'low_stock' ? total.value : '' },
+  { label: t('待补货'), value: 'low_stock', count: query.status === 'low_stock' ? total.value : '' },
   { label: t('已下架/归档'), value: 'archived', count: stats.value.archived ?? 0 },
   { label: t('异常'), value: 'failed', count: stats.value.failed ?? 0 },
 ])

@@ -120,11 +120,12 @@ Object.assign(labels,{paused:'已暂停',uncertain:'待核对',partial:'需复�
 const router=useRouter()
 const route=useRoute()
 const detail=ref<any>(), detailOpen=ref(false), lineFilter=ref(''), linePage=ref(1)
-const actionNames:Record<string,string>={pause:'暂停',resume:'继续',cancel:'取消',retry:'重试失败项'}
+const actionNames:Record<string,string>={reconcile:'回读核对',pause:'暂停',resume:'继续',cancel:'取消',retry:'重试失败项'}
 function actions(job:any) {
-  if (job.status==='paused') return ['resume','cancel']
+  const verify = job.uncertain ? ['reconcile'] : []
+  if (job.status==='paused') return [...verify,'resume','cancel']
   if (['running','queued'].includes(job.status)) return ['pause','cancel']
-  return job.failures ? ['retry'] : []
+  return job.failures ? [...verify,'retry'] : verify
 }
 function openResult() {
   detailOpen.value=false
@@ -147,7 +148,7 @@ function showDetails(row:any) {
   readDetails()
 }
 async function control(row:any, action:string) {
-  const tip=action==='retry'?t('只重试明确失败项，已成功和待核对项不会重复提交。'):
+  const tip=action==='reconcile'?t('只回读线上数据，不会重复提交。'):action==='retry'?t('只重试明确失败项，已成功和待核对项不会重复提交。'):
     action==='resume'?t('继续处理未完成项。同步任务会从第一页重新读取，已确认的商品不会重发。'):
     t('当前请求可能仍会完成，已经提交的结果不会撤销。')
   if (!await ElMessageBox.confirm(tip,t(actionNames[action])+' · '+row.shop+' · '+row.title).catch(()=>false)) return

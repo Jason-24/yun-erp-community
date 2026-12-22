@@ -49,7 +49,7 @@
         <span :class="{alert:!item.stock}">{{ item.stock ? t('余 ')+item.stock+t(' 件') : t('缺货') }}</span>
       </button>
       <div v-if="!data.stock.total" class="quiet">{{ t('未发现低库存商品') }}<button @click="router.push('/online-products')">{{ t('查看在线商品') }}</button></div>
-      <footer>{{ t('在售及待售 · 本地总库存 ≤ 5 件') }}</footer>
+      <footer>{{ t('在售及待售 · 按货号预警阈值') }}</footer>
     </article>
   </div>
 </template>

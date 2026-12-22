@@ -299,6 +299,7 @@ const groups = [
     items: [
       { path: '/store-manage', label: '店铺管理', icon: Shop },
       { path: '/warehouses', label: '仓库管理', icon: OfficeBuilding },
+      { path: '/merchant', label: '运营中心', icon: DataAnalysis },
       { path: '/sales', label: '销售统计', icon: DataAnalysis },
       { path: '/orders', label: '订单管理', icon: Box },
       { path: '/finance', label: '结算与利润', icon: DataAnalysis },

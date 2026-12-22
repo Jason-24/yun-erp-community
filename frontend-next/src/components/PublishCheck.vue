@@ -19,6 +19,7 @@
           <el-table-column :label="t('商品')" min-width="145"><template #default="{ row }">{{ row.title || row.id }} · {{ row.count }} SKU</template></el-table-column>
           <el-table-column :label="t('检查结果')" min-width="225">
             <template #default="{ row }">
+              <strong v-if="row.quantities?.length">{{ t('目标库存') }} · {{ row.quantities.join(' / ') }}</strong>
               <div v-if="row.margin">{{ t('已测 SKU 最低预估利润率 {margin}', { margin: row.margin }) }}</div>
               <div v-for="(m,i) in row.errors" :key="'error'+i" class="bad">{{ t(m) }}</div>
               <div v-for="m in row.warnings" :key="m" class="warn">{{ t(m) }}</div>
@@ -29,13 +30,20 @@
             <template #default="{ row }"><el-button link type="primary" :disabled="sending" @click="edit(row.id)">{{ t('修改') }}</el-button></template>
           </el-table-column>
         </el-table>
+        <template v-if="hasStock">
+          <el-select v-model="warehouse" :disabled="sending" :placeholder="t('选择库存仓库，或仅上架')" @change="confirmed=false">
+            <el-option value="skip" :label="t('仅上架，不改库存')" />
+            <el-option v-for="(name,id) in report.warehouses" :key="id" :value="String(id)" :label="name+' #'+id" />
+          </el-select>
+          <el-checkbox v-if="warehouse && warehouse!=='skip'" v-model="confirmed">{{ t('已核对仓库和库存，0 将清空该仓库存') }}</el-checkbox>
+        </template>
       </template>
       <p v-else-if="!store">{{ t('多店铺时请明确选择一家店铺，检查不会提交商品。') }}</p>
     </div>
     <template #footer>
       <el-button :disabled="sending" @click="visible = false">{{ t('取消') }}</el-button>
       <el-button :disabled="!store || checking || sending" @click="check">{{ t('重新检查') }}</el-button>
-      <el-button type="primary" :loading="sending" :disabled="!report || checking || !!blocked" @click="publish">{{ t('确认提交 {count} 件至 Ozon', { count: ids.length }) }}</el-button>
+      <el-button type="primary" :loading="sending" :disabled="!report || checking || !!blocked || !stockReady" @click="publish">{{ t('确认提交 {count} 件至 Ozon', { count: ids.length }) }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -56,9 +64,12 @@ const app = useAppStore(), session = useSessionStore(), router = useRouter()
 const store = ref(''), mode = ref('auto'), error = ref('')
 const checking = ref(false), sending = ref(false)
 const estimate = ref(false)
-type CheckRow = { id: string; errors: string[]; warnings: string[]; updatedAt: string; title: string }
-const report = ref<{ rows: CheckRow[]; currency: string; store: string; authorized: boolean }>()
+type CheckRow = { quantities?: string[]; id: string; errors: string[]; warnings: string[]; updatedAt: string; title: string }
+const report = ref<{ warehouses: Record<string,string>; rows: CheckRow[]; currency: string; store: string; authorized: boolean }>()
 const blocked = computed(() => report.value?.rows.filter(r => r.errors.length).length || 0)
+const warehouse = ref(''), confirmed = ref(false)
+const hasStock = computed(() => report.value?.rows.some(row => row.quantities?.length))
+const stockReady = computed(() => !hasStock.value || warehouse.value === 'skip' || (!!warehouse.value && confirmed.value))
 let request = 0
 function reset() {
   store.value = app.activeStoreId || (app.stores.length === 1 ? String(app.stores[0].store_id) : '')
@@ -69,6 +80,8 @@ function reset() {
 async function check() {
   const id = ++request
   report.value = undefined
+  warehouse.value = ''
+  confirmed.value = false
   error.value = ''
   checking.value = !!store.value
   if (!store.value) return
@@ -85,11 +98,12 @@ function edit(id: string) {
   router.push('/collect/edit/' + encodeURIComponent(id))
 }
 async function publish() {
-  if (!report.value || blocked.value || sending.value) return
+  if (!report.value || blocked.value || sending.value || !stockReady.value) return
   sending.value = true
   const reviewed = report.value.rows
   const res = await erpApi.submitPublish({
     productIds: props.ids, storeId: store.value, publishMode: mode.value,
+    inventoryTarget: hasStock.value ? warehouse.value : 'skip',
     reviewed: Object.fromEntries(reviewed.map(r => [r.id, r.updatedAt])),
   })
   sending.value = false

@@ -164,6 +164,8 @@ def run(page):
     expect(page.get_by_text('登录工作台', exact=True)).to_have_count(0)
     visit('/collect/edit/B')
     expect(page.locator('.editor-head-title')).to_have_text('Bag')
+    page.get_by_role('tab', name='描述与图文').click()
+    page.get_by_placeholder('保存在本地草稿，供撰写标题和简介时参考').fill('сумка')
     page.keyboard.press('Control+s')
     expect(page.get_by_text('草稿已暂存', exact=True)).to_be_visible()
     visit('/home')
@@ -172,6 +174,7 @@ def run(page):
     expect(page.locator('.editor-head-title')).to_have_text('Updated')
     assert [(path, body['id'], body['title']) for path, body in writes] == [('/api/products/B', 'B', 'Bag')]
     assert writes[0][1]['skus'][0]['stock'] == 0
+    assert writes[0][1]['keywords'] == 'сумка'
     page.get_by_text('返回采集箱', exact=True).click()
     confirm_box = page.locator('.el-message-box:visible')
     expect(confirm_box).to_be_visible()
@@ -198,6 +201,7 @@ def run(page):
     path, body = writes.pop()
     assert path == '/api/products/collect' and body['title'] == 'Notebook'
     assert body['storeId'] == 'demo' and body['skus'][0]['manual']
+    assert body['skus'][0]['stock'] is None and len(body['draftRequest']) >= 16
     page.keyboard.press('Control+s')
     expect(page).to_have_url(ORIGIN + '/#/collect/edit/C')
     expect(page.locator('.editor-head-title')).to_have_text('Notebook revised')

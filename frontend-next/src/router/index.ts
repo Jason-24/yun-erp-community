@@ -13,6 +13,10 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '任务中心', group: '核心运营', permission: 'workspace.read' },
       },
       {
+        path: 'merchant', name: 'Merchant', component: () => import('@/views/MerchantView.vue'),
+        meta: { title: '运营中心', group: '店铺与数据', permission: 'admin.manage' },
+      },
+      {
         path: 'orders', name: 'Orders', component: () => import('@/views/OrdersView.vue'),
         meta: { title: '订单管理', group: '店铺与数据', permission: 'orders.read' },
       },

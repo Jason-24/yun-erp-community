@@ -368,7 +368,7 @@ export const erpApi = {
     return apiRequest('/api/gallery/upload', { method: 'POST', body: fd, timeout: 60000 })
   },
   deleteGalleryAsset: (id: number) => apiRequest(`/api/gallery/${id}`, { method: 'DELETE' }),
-  generateAiImage: (payload: { prompt: string; model: string; size: string; count: number; referenceUrl?: string }) =>
+  generateAiImage: (payload: { prompt: string; model: string; size: string; count: number; referenceUrl?: string; transparent?: boolean }) =>
     apiRequest<{ assets: Array<{ id: string; url: string }>; model: string }>('/api/ai/images/generate', {
       method: 'POST',
       body: JSON.stringify(payload),

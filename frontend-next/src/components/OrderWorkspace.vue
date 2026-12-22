@@ -8,6 +8,8 @@
         </el-tag>
       </div>
       <div class="erp-heading-actions">
+        <el-button v-if="finance" @click="downloadSheet('/api/finance?'+params()+'&report=export','profit')">{{ t('导出利润') }}</el-button>
+        <el-button v-if="finance && session.can('finance.write')" :disabled="!selected.length" @click="reconcile">{{ t('批量核对') }}</el-button>
         <el-button v-if="finance" @click="showReport">{{ t('SKU 盈亏') }}</el-button>
         <OrderAutoSync v-if="!finance && session.canManage" />
         <el-button @click="$router.push('/tasks')">{{ t('任务进度') }}</el-button>
@@ -35,6 +37,7 @@
       </div>
 
       <p v-if="finance" class="ws-hint">{{ t('按下单日期筛选，汇总该包裹已同步的全部流水。仅计入手动核对过的成本与汇率。当前店铺范围内另有 {unmatched} 笔未匹配流水，未计入利润。', { unmatched: data.unmatched || 0 }) }}</p>
+      <FulfillmentPanel v-else-if="session.canManage" :key="app.activeStorePk||''" :rows="selected" @refresh="load"/>
       <p v-else class="ws-hint">{{ t('按包裹展示 FBS、rFBS 和 FBO 订单。展开查看商品与物流。发货和取消请在 Ozon 后台办理。') }}</p>
 
       <details v-if="finance && data.shops?.length > 1" class="collapse-box">
@@ -57,15 +60,20 @@
             <el-table-column prop="alias" :label="t('店铺')" />
             <el-table-column prop="occurred" :label="t('发生时间')" min-width="160" />
             <el-table-column prop="operation" :label="t('流水号')" />
+            <el-table-column v-if="session.can('finance.write')" width="115"><template #default="{row}">
+              <el-button link type="primary" @click="matchLedger(row)">{{ t('匹配包裹') }}</el-button>
+            </template></el-table-column>
             <el-table-column prop="posting" :label="t('包裹号')" />
             <el-table-column prop="name" :label="t('类型')" />
             <el-table-column :label="t('金额')" align="right"><template #default="{row}"><span class="mono">{{ row.amount }} {{ row.currency }}</span></template></el-table-column>
           </el-table>
+          <el-pagination v-if="data.unmatched>100" v-model:current-page="exceptionsPage" layout="prev,pager,next" :total="data.unmatched" :page-size="100" @current-change="load"/>
         </div>
       </details>
 
       <el-alert v-if="error" type="error" :title="error" :closable="false" style="margin: 0 14px 10px" />
-      <el-table v-loading="loading" :data="data.list || []" :empty-text="t('暂无匹配的包裹，请选择店铺同步或调整筛选')">
+      <el-table v-loading="loading" @selection-change="(v:any[])=>selected=v" :data="data.list || []" :empty-text="t('暂无匹配的包裹，请选择店铺同步或调整筛选')">
+        <el-table-column v-if="finance?session.can('finance.write'):session.canManage" type="selection" width="42" :selectable="selectable"/>
         <el-table-column type="expand">
           <template #default="{row}">
             <div class="expand-panel">
@@ -114,7 +122,7 @@
         </el-table-column>
         <el-table-column :label="t('店铺 / 订单')" min-width="160"><template #default="{row}">{{ row.alias }} · {{ row.scheme }}<div class="hint">{{ row.order_no }}</div></template></el-table-column>
         <el-table-column :label="t('包裹 / 下单时间')" min-width="192"><template #default="{row}"><strong>{{ row.posting }}</strong><div class="hint">{{ displayTime(row.placed) }}</div></template></el-table-column>
-        <el-table-column :label="t('状态')" min-width="115"><template #default="{row}"><el-tag :type="overdue(row) ? 'danger' : 'info'">{{ t(labels[row.status] || row.status) }}</el-tag><div v-if="overdue(row)" class="loss">{{ t('已过发货期限') }}</div></template></el-table-column>
+        <el-table-column :label="t('状态')" min-width="115"><template #default="{row}"><el-tag :type="overdue(row) ? 'danger' : 'info'">{{ t(labels[row.status] || row.status) }}</el-tag><div v-if="row.acknowledged">{{ t('已接单') }}</div><div v-if="overdue(row)" class="loss">{{ t('已过发货期限') }}</div></template></el-table-column>
         <template v-if="finance">
           <el-table-column :label="t('平台净额')" min-width="115"><template #default="{row}">{{ row.net ?? '—' }} {{ row.currency }}</template></el-table-column>
           <el-table-column :label="t('核对状态')" prop="state" :formatter="row => t(row.state)" min-width="150" />
@@ -216,7 +224,9 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { computed, ref, watch, onActivated, onDeactivated } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { downloadSheet } from '@/api/merchant'
+import FulfillmentPanel from '@/components/FulfillmentPanel.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiRequest } from '@/api/client'
 import { useSessionStore } from '@/stores/session'
@@ -267,9 +277,31 @@ async function saveActuals() {
 const canSync=computed(()=>session.can(props.finance ? 'finance.write' : 'orders.sync'))
 const metrics=computed(()=>({'已核对利润 (CNY)':data.value.profit ?? '—','已核对包裹':data.value.confirmed ?? '—','待核对':(data.value.total||0)-(data.value.confirmed||0),'亏损包裹':data.value.loss ?? '—'}))
 const overdue=(row:any)=>['awaiting_packaging','awaiting_deliver'].includes(row.status) && Date.parse(row.deadline)<Date.now()
+const selected=ref<any[]>([]),exceptionsPage=ref(1)
+function selectable(row:any){
+  return props.finance?!!row.suggested && !!row.currency && !Object.keys(row.costs||{}).length:row.scheme==='FBS'
+}
+async function reconcile(){
+  const rows=[...selected.value]
+  const {currency,store_id:storeId}=rows[0]
+  if(rows.some(r=>r.currency!==currency || r.store_id!==storeId))return ElMessage.warning(t('请选择同店同币种包裹'))
+  const prompt=await ElMessageBox.prompt(t('确认流水齐全、采用档案成本且额外广告及其他费用均为零。请输入每单位原币折合人民币金额。'),
+    t('批量核对')+' · '+rows.length+' · '+currency,{inputValue:currency==='CNY'?'1':'',inputPattern:/^\d+(\.\d{1,6})?$/}).catch(()=>null)
+  if(!prompt)return
+  const res=await apiRequest('/api/finance/reconcile',{method:'POST',body:JSON.stringify({storeId,currency,rows,confirmed:true,rate:prompt.value})})
+  if(res.code!==200)return ElMessage.error(res.msg)
+  ElMessage.success(res.msg);load()
+}
+async function matchLedger(row:any){
+  const confirm=await ElMessageBox.prompt(t('请输入同店完整包裹号。关联后需重新核对利润。'),row.alias+' · '+row.operation+' · '+row.amount+' '+row.currency).catch(()=>null)
+  if(!confirm)return
+  const res=await apiRequest('/api/finance/assign',{method:'POST',body:JSON.stringify({...row,target:confirm.value})})
+  if(res.code!==200)return ElMessage.error(res.msg)
+  ElMessage.success(res.msg);load()
+}
 let active=false, version=0
 function params() {
-  return new URLSearchParams({storeId:app.activeStorePk||'',page:String(page.value),keyword:keyword.value,status:status.value,dateFrom:range.value?.[0]||'',dateTo:range.value?.[1]||'',actionable:actionable.value?'1':'',settledOn:settledOn.value})
+  return new URLSearchParams({exceptionsPage:String(exceptionsPage.value),storeId:app.activeStorePk||'',page:String(page.value),keyword:keyword.value,status:status.value,dateFrom:range.value?.[0]||'',dateTo:range.value?.[1]||'',actionable:actionable.value?'1':'',settledOn:settledOn.value})
 }
 async function load() {
   if (!active || app.activeStorePk===null) return
@@ -281,7 +313,7 @@ async function load() {
   error.value=result.code===200?'':result.msg
   data.value=result.code===200?result.data:{}
 }
-function search() { page.value=1; load() }
+function search() { page.value=1; exceptionsPage.value=1; load() }
 async function showReport() {
   if (app.activeStorePk===null) return
   const id=version
