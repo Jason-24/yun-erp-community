@@ -61,7 +61,7 @@
           </el-row>
 
           <el-form-item>
-            <el-button type="primary" :loading="calculating" @click="runCalc">{{ t('立即测算') }}</el-button>
+            <el-button type="primary" :loading="calculating" @click="runCalc(false)">{{ t('立即测算') }}</el-button>
             <el-button @click="resetForm">{{ t('重置') }}</el-button>
           </el-form-item>
         </el-form>
@@ -69,57 +69,73 @@
 
       <!-- Right: Result Breakdown + CEL Tariff Manager -->
       <div style="display: flex; flex-direction: column; gap: 10px">
-        <div class="erp-card">
-          <strong style="font-size: 14px; display: block; margin-bottom: 12px">{{ t('测算结果明细') }}</strong>
+        <div class="erp-card" v-loading="calculating">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
+            <strong style="font-size: 14px">{{ t('测算结果明细') }}</strong>
+            <span v-if="result" class="calc-live-badge">{{ t('实时联动') }}</span>
+          </div>
           <el-empty v-if="!result" :description="t('在左侧输入成本与重量后点击「立即测算」')" :image-size="60" />
-          <el-descriptions v-else :column="2" border size="small">
-            <el-descriptions-item :label="t('建议/设定售价')">
-              <strong class="mono" style="font-size: 16px; color: var(--el-color-primary)">
-                ₽{{ result.price.toLocaleString(locale, { minimumFractionDigits: 2 }) }}
-              </strong>
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('折合人民币')">
-              <strong class="mono">
-                ¥{{ (result.price / result.exchange_rate).toFixed(2) }}
-              </strong>
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('预估净利润 (CNY)')">
-              <strong
-                class="mono"
-                :style="{ color: result.profit >= 0 ? '#16a34a' : '#dc2626' }"
-              >
-                ¥{{ (result.profit / result.exchange_rate).toFixed(2) }}
-              </strong>
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('净利润率')">
-              <span class="mono">{{ (result.profit_rate * 100).toFixed(2) }}%</span>
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('平台佣金 (CNY)')">
-              <span class="mono">¥{{ (result.commission_fee / result.exchange_rate).toFixed(2) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('跨境物流费 (CNY)')">
-              <span class="mono">¥{{ (result.shipping_fee / result.exchange_rate).toFixed(2) }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('国内运费 (CNY)')">
-              ¥{{ (result.domestic_fee / result.exchange_rate).toFixed(2) }}
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('广告/其他 (CNY)')">
-              ¥{{ (result.acquisition_fee / result.exchange_rate).toFixed(2) }}
-            </el-descriptions-item>
-          </el-descriptions>
+          <template v-else>
+            <div class="calc-hero">
+              <div class="calc-hero-item">
+                <small>{{ t('建议/设定售价') }}</small>
+                <strong class="mono price">₽{{ result.price.toLocaleString(locale, { minimumFractionDigits: 2 }) }}</strong>
+                <span class="mono">≈ ¥{{ (result.price / result.exchange_rate).toFixed(2) }}</span>
+              </div>
+              <div class="calc-hero-item">
+                <small>{{ t('预估净利润 (CNY)') }}</small>
+                <strong class="mono" :class="result.profit >= 0 ? 'is-profit' : 'is-loss'">
+                  ¥{{ (result.profit / result.exchange_rate).toFixed(2) }}
+                </strong>
+                <span class="mono">{{ t('净利润率') }} {{ (result.profit_rate * 100).toFixed(2) }}%</span>
+              </div>
+            </div>
+            <el-descriptions :column="2" border size="small">
+              <el-descriptions-item :label="t('建议/设定售价')">
+                <strong class="mono" style="color: var(--el-color-primary)">
+                  ₽{{ result.price.toLocaleString(locale, { minimumFractionDigits: 2 }) }}
+                </strong>
+              </el-descriptions-item>
+              <el-descriptions-item :label="t('折合人民币')">
+                <strong class="mono">
+                  ¥{{ (result.price / result.exchange_rate).toFixed(2) }}
+                </strong>
+              </el-descriptions-item>
+              <el-descriptions-item :label="t('预估净利润 (CNY)')">
+                <strong class="mono" :class="result.profit >= 0 ? 'is-profit' : 'is-loss'">
+                  ¥{{ (result.profit / result.exchange_rate).toFixed(2) }}
+                </strong>
+              </el-descriptions-item>
+              <el-descriptions-item :label="t('净利润率')">
+                <span class="mono">{{ (result.profit_rate * 100).toFixed(2) }}%</span>
+              </el-descriptions-item>
+              <el-descriptions-item :label="t('平台佣金 (CNY)')">
+                <span class="mono">¥{{ (result.commission_fee / result.exchange_rate).toFixed(2) }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item :label="t('跨境物流费 (CNY)')">
+                <span class="mono">¥{{ (result.shipping_fee / result.exchange_rate).toFixed(2) }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item :label="t('国内运费 (CNY)')">
+                <span class="mono">¥{{ (result.domestic_fee / result.exchange_rate).toFixed(2) }}</span>
+              </el-descriptions-item>
+              <el-descriptions-item :label="t('广告/其他 (CNY)')">
+                <span class="mono">¥{{ (result.acquisition_fee / result.exchange_rate).toFixed(2) }}</span>
+              </el-descriptions-item>
+            </el-descriptions>
+          </template>
           <p class="calc-note">{{ t('按系统汇率与 FBO 运费配置估算。下方 CEL 资费表供扩展定价使用，不参与本次测算。') }}</p>
         </div>
 
         <div class="erp-card">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px">
             <strong style="font-size: 14px">{{ t('CEL 跨境运费表版本 ({count})', { count: celVersions.length }) }}</strong>
-            <label class="el-button el-button--small" style="cursor: pointer">
+            <input ref="celFileInput" type="file" accept=".xlsx" style="display: none" @change="importCel" />
+            <el-button size="small" @click="celFileInput?.click()">
               {{ t('导入 CEL 运费表 (.xlsx)') }}
-              <input type="file" accept=".xlsx" style="display: none" @change="importCel" />
-            </label>
+            </el-button>
           </div>
           <el-empty v-if="!celVersions.length" :description="t('尚未导入 CEL 运费版本')" :image-size="48" />
-          <el-table v-else :data="celVersions" border size="small">
+          <el-table v-else :data="celVersions" size="small">
             <el-table-column prop="label" :label="t('版本名称')" />
             <el-table-column prop="status" :label="t('状态')" width="90" align="center">
               <template #default="{ row }">
@@ -129,14 +145,14 @@
             <el-table-column :label="t('操作')" width="90" align="center">
               <template #default="{ row }">
                 <el-button v-if="row.status !== 'active'" link type="primary" @click="previewCel(row.id)">{{ t('核对并启用') }}</el-button>
-                <span v-else style="color: #16a34a; font-size: 12px">{{ t('生效中') }}</span>
+                <span v-else style="color: var(--erp-green); font-size: 12px">{{ t('生效中') }}</span>
               </template>
             </el-table-column>
           </el-table>
         </div>
       </div>
     </div>
-    <el-dialog v-model="showDiff" :title="t('核对 CEL 资费变更')" width="640px" destroy-on-close>
+    <el-dialog v-model="showDiff" :title="t('核对 CEL 资费变更')" width="min(640px, 94vw)" destroy-on-close>
       <template v-if="preview">
         <p>{{ t('{label} · 变更 {count} 条线路', { label: preview.version.label, count: preview.diff.changes.length }) }}</p>
         <el-table :data="preview.diff.changes" max-height="220" size="small" :empty-text="t('没有线路变化')">
@@ -164,7 +180,7 @@
 
 <script setup lang="ts">
 import { locale, t } from '@/i18n'
-import { onActivated, reactive, ref, watch } from 'vue'
+import { onActivated, onBeforeUnmount, onDeactivated, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { erpApi } from '@/api/erp'
 
@@ -177,6 +193,7 @@ let inputVersion = 0
 const calculating = ref(false)
 const result = ref<any>(null)
 const celVersions = ref<any[]>([])
+const celFileInput = ref<HTMLInputElement>()
 
 const form = reactive({
   costCny: 35,
@@ -199,9 +216,34 @@ function resetForm() {
   result.value = null
 }
 
+let autoTimer = 0
+function cancelAutoCalc() {
+  if (autoTimer) {
+    window.clearTimeout(autoTimer)
+    autoTimer = 0
+  }
+}
+
+function inputsValid() {
+  const fields = [form.costCny, form.weightG, form.domesticShippingCny, form.commissionRate,
+    form.adRate, mode.value === 'price' ? form.targetProfitRate : form.sellingPriceRub]
+  return fields.every(Number.isFinite) && form.costCny > 0 && form.weightG > 0
+}
+
+function scheduleAutoCalc() {
+  cancelAutoCalc()
+  if (!inputsValid()) return
+  autoTimer = window.setTimeout(() => {
+    autoTimer = 0
+    void runCalc(true)
+  }, 280)
+}
+
 watch([form, mode], () => {
   inputVersion++
+  calculating.value = false
   result.value = null
+  scheduleAutoCalc()
 }, { flush: 'sync' })
 
 async function refreshRate() {
@@ -211,22 +253,20 @@ async function refreshRate() {
   rateRevision.value = r.data?.revision
 }
 
-async function runCalc() {
-  if (calculating.value) return
-  const fields = [form.costCny, form.weightG, form.domesticShippingCny, form.commissionRate,
-    form.adRate, mode.value === 'price' ? form.targetProfitRate : form.sellingPriceRub]
-  if (!fields.every(Number.isFinite) || form.costCny <= 0 || form.weightG <= 0) {
-    ElMessage.warning(t('请填写所有测算项，采购成本和重量须大于 0'))
+async function runCalc(silent = false) {
+  cancelAutoCalc()
+  if (!inputsValid()) {
+    if (!silent) ElMessage.warning(t('请填写所有测算项，采购成本和重量须大于 0'))
     return
   }
-  const version = inputVersion
-  result.value = null
+  const version = ++inputVersion
   calculating.value = true
+  result.value = null
   try {
     if (!exchangeRate.value) await refreshRate()
     if (version !== inputVersion) return
     if (!exchangeRate.value) {
-      ElMessage.error(t('请先在汇率设置中配置有效汇率'))
+      if (!silent) ElMessage.error(t('请先在汇率设置中配置有效汇率'))
       return
     }
     const payload = {
@@ -246,12 +286,12 @@ async function runCalc() {
     if (version !== inputVersion) return
     if (res.code === 200 && res.data && payload.exchangeRateRevision === rateRevision.value) {
       result.value = { ...res.data, price: res.data.suggested_price ?? res.data.sell_price }
-    } else {
+    } else if (!silent) {
       ElMessage.error(res.code === 200 ? t('汇率已更新，请重新测算') : res.msg || t('测算失败'))
       await refreshRate()
     }
   } finally {
-    calculating.value = false
+    if (version === inputVersion) calculating.value = false
   }
 }
 
@@ -307,13 +347,50 @@ async function activateCel() {
   }
 }
 
-onActivated(() => {
-  refreshRate()
+onActivated(async () => {
+  await refreshRate()
   loadCelVersions()
+  if (exchangeRate.value && !result.value) scheduleAutoCalc()
 })
+onDeactivated(cancelAutoCalc)
+onBeforeUnmount(cancelAutoCalc)
 </script>
 
 <style scoped>
+.calc-live-badge {
+  font-size: 11px;
+  color: var(--erp-green);
+  background: color-mix(in srgb, var(--erp-green) 10%, transparent);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.calc-hero {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.calc-hero-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--erp-surface-subtle);
+  border: 1px solid var(--erp-border-light);
+}
+.calc-hero-item small,
+.calc-hero-item span {
+  font-size: 11.5px;
+  color: var(--erp-text-muted);
+}
+.calc-hero-item strong {
+  font-size: 20px;
+  line-height: 1.25;
+}
+.calc-hero-item strong.price { color: var(--erp-blue); }
+.is-profit { color: var(--erp-green); }
+.is-loss { color: var(--erp-red); }
 .calc-note {
   color: var(--erp-text-secondary);
   font-size: 12px;

@@ -64,6 +64,25 @@
               <strong>{{ currencySymbol(row.currency || 'RUB') }}{{ Number(row.price || 0).toLocaleString(locale) }}</strong>
               <small>{{ saleStatus(row.status) }}</small>
             </div>
+            <div v-if="canPrice || canStock || canSync || canDelete" class="mobile-card-actions">
+              <el-popover v-if="canPrice" placement="top" :width="220" trigger="click">
+                <template #reference>
+                  <el-button link size="small" type="primary">{{ t('改价') }}</el-button>
+                </template>
+                <div style="display: flex; flex-direction: column; gap: 8px">
+                  <span style="font-size: 12px; color: var(--erp-text-secondary)">{{ t('调整 Ozon 售价') }}</span>
+                  <el-input-number v-model="priceDrafts[row.id]" :min="0.01" :precision="2" style="width: 100%" />
+                  <el-button type="primary" size="small" :loading="pricing" @click="pushPrice(row)">{{ t('保存并推送 Ozon') }}</el-button>
+                </div>
+              </el-popover>
+              <el-button v-if="canStock" link size="small" type="primary" @click="openStock(row)">{{ t('改库存') }}</el-button>
+              <el-button v-if="canSync" link size="small" type="primary" @click="syncSingle(row.id)">{{ t('单条同步') }}</el-button>
+              <el-popconfirm v-if="canDelete" :title="t('仅从本地移除，不影响 Ozon 线上商品？')" @confirm="removeItem(row.id)">
+                <template #reference>
+                  <el-button link size="small" type="danger">{{ t('移除') }}</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
           </article>
           <p v-if="!loading && !rows.length">{{ t('暂无在线商品') }}</p>
         </div>
@@ -146,14 +165,28 @@
           v-model:page-size="query.pageSize"
           :page-sizes="[20, 30, 50, 100]"
           :total="total"
-          layout="sizes, prev, pager, next, jumper"
+          :layout="wide ? 'sizes, prev, pager, next, jumper' : 'prev, pager, next'"
           background
           @current-change="loadList"
           @size-change="handleSearch"
         />
       </div>
     </div>
-    <el-dialog v-if="canStock" v-model="stockVisible" :title="t('修改仓库库存')" width="460px" destroy-on-close
+    <el-dialog v-if="canSync" v-model="syncPickVisible" :title="t('选择要同步的店铺')" width="min(420px, 94vw)" destroy-on-close>
+      <el-form label-position="top">
+        <el-form-item :label="t('目标店铺')">
+          <el-select v-model="syncStorePk" :placeholder="t('请选择目标店铺')" style="width: 100%">
+            <el-option v-for="s in appStore.stores" :key="s.id" :value="String(s.id)"
+              :label="s.alias + ' (' + (s.currency || 'CNY') + ')'" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="syncPickVisible = false">{{ t('取消') }}</el-button>
+        <el-button type="primary" :loading="syncing" :disabled="!syncStorePk" @click="confirmSyncStore">{{ t('开始同步') }}</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-if="canStock" v-model="stockVisible" :title="t('修改仓库库存')" width="min(460px, 94vw)" destroy-on-close
       :close-on-click-modal="false" :show-close="!pushingStock" :close-on-press-escape="!pushingStock">
       <el-form v-loading="readingStock" label-width="92px" @submit.prevent>
         <el-form-item :label="t('商品')">{{ stockRow?.title }} · {{ stockRow?.ozonOfferId || stockRow?.sku }}</el-form-item>
@@ -204,6 +237,8 @@ const canDelete = computed(() => session.can('online.delete'))
 const appStore = useAppStore()
 
 const syncing = ref(false)
+const syncPickVisible = ref(false)
+const syncStorePk = ref('')
 const pricing = ref(false)
 const selected = ref<any[]>([])
 const onlineTable = ref<{clearSelection: () => void}>()
@@ -278,12 +313,28 @@ function resetFilters() {
 
 async function triggerSync() {
   if (!appStore.activeStorePk) {
-    ElMessage.warning(t('请先在顶部选择一家具体店铺再同步'))
+    if (!appStore.stores.length) {
+      ElMessage.warning(t('请先在顶部选择一家具体店铺再同步'))
+      return
+    }
+    syncStorePk.value = String(appStore.stores[0].id)
+    syncPickVisible.value = true
     return
   }
+  await runSyncForStore(appStore.activeStorePk)
+}
+
+async function confirmSyncStore() {
+  if (!syncStorePk.value) return
+  const target = syncStorePk.value
+  syncPickVisible.value = false
+  await runSyncForStore(target)
+}
+
+async function runSyncForStore(storeId: string) {
   syncing.value = true
   try {
-    const res = await erpApi.syncOnlineProducts({ storeId: appStore.activeStorePk, mode: 'full' })
+    const res = await erpApi.syncOnlineProducts({ storeId, mode: 'full' })
     if (res.code === 200) {
       ElMessage.success(t('同步已启动，可在任务进度中查看结果'))
     } else {

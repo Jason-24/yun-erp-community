@@ -1,39 +1,62 @@
 <template>
   <section class="erp-page erp-page--scroll">
-    <div class="erp-card">
+    <header class="erp-heading">
+      <div class="tasks-head-title">
+        <h1>{{ t('任务中心') }}</h1>
+        <el-tag v-if="runningCount" size="small" type="primary" effect="light">{{ t('{count} 个进行中', { count: runningCount }) }}</el-tag>
+      </div>
+      <div class="erp-heading-actions">
+        <el-button :loading="loading" @click="load">{{ t('刷新') }}</el-button>
+      </div>
+    </header>
+
+    <div class="erp-card tasks-card">
       <div class="erp-toolbar">
         <div class="erp-toolbar-left">
-          <strong>{{ t('任务中心') }}</strong>
-          <el-radio-group v-model="kind" size="small">
-            <el-radio-button v-for="k in kinds" :key="k" :value="k">{{ t(k) }}</el-radio-button>
-          </el-radio-group>
-          <el-select v-model="view" style="width:125px">
+          <div class="task-pills" role="radiogroup" :aria-label="t('任务类型')">
+            <button v-for="k in kinds" :key="k" type="button" role="radio" class="task-pill"
+              :class="{ 'is-active': kind === k }" :aria-checked="kind === k" @click="kind = k">
+              {{ t(k) }}
+            </button>
+          </div>
+          <el-select v-model="view" size="small" style="width:130px">
             <el-option v-for="v in ['全部状态','进行中','需处理','已完成']" :key="v" :value="v" :label="t(v)" />
           </el-select>
         </div>
-        <el-button :loading="loading" @click="load">{{ t('刷新') }}</el-button>
+        <span class="hint">{{ t('每类显示最近 100 条 · 每 5 秒读取本机进度。') }}{{ session.canManage && app.activeStoreId ? t('切换到全部店铺可查看计划任务。') : '' }}</span>
       </div>
-      <p class="hint">{{ t('每类显示最近 100 条 · 每 5 秒读取本机进度。') }}{{ session.canManage && app.activeStoreId ? t('切换到全部店铺可查看计划任务。') : '' }}</p>
-      <el-alert v-if="error" type="error" :title="error" :closable="false" />
+      <el-alert v-if="error" type="error" :title="error" :closable="false" style="margin:10px 14px" />
       <el-table :data="filtered" :empty-text="t('当前筛选下暂无任务')">
         <el-table-column type="expand">
-          <template #default="{ row }"><div class="details">{{ t('任务编号 {id}', { id: row.id }) }}
-            <p v-for="(msg,i) in row.details" :key="i">{{ msg }}</p>
-          </div></template>
+          <template #default="{ row }">
+            <div class="task-expand">
+              <div class="task-expand-id">{{ t('任务编号 {id}', { id: row.id }) }}</div>
+              <ul v-if="row.details?.length" class="task-log-list">
+                <li v-for="(msg,i) in row.details" :key="i">{{ msg }}</li>
+              </ul>
+            </div>
+          </template>
         </el-table-column>
         <el-table-column :label="t('任务')" min-width="185">
           <template #default="{ row }"><strong>{{ row.kind === '上架' ? row.title : t(row.title) }}</strong><div class="hint">{{ t(row.kind) }} · {{ row.shop || t('本机') }}</div></template>
         </el-table-column>
         <el-table-column :label="t('状态')" width="125">
           <template #default="{ row }">
-            <el-tag :type="group(row)==='进行中' ? 'primary' : group(row)==='已完成' ? 'success' : 'warning'">{{ t(labels[row.status]) || row.status }}</el-tag>
+            <el-tag :type="group(row)==='进行中' ? 'primary' : group(row)==='已完成' ? 'success' : 'warning'" size="small" effect="light">{{ t(labels[row.status]) || row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('进度与反馈')" min-width="250">
+        <el-table-column :label="t('进度与反馈')" min-width="260">
           <template #default="{ row }">
-            <div v-if="row.total">{{ row.batch ? t('处理项') : row.kind==='上架' ? t('图片') : t('商品') }} {{ row.done || 0 }} / {{ row.total }}</div>
-            {{ t(row.message) || '—' }}
-            <div v-if="row.retryAt > now">{{ t('限流等待 {value} 秒', { value: Math.ceil(row.retryAt-now) }) }}</div>
+            <div v-if="row.total" class="progress-cell">
+              <div class="progress-meta">
+                <span>{{ row.batch ? t('处理项') : row.kind==='上架' ? t('图片') : t('商品') }} {{ row.done || 0 }} / {{ row.total }}</span>
+                <span class="mono">{{ progressPercent(row) }}%</span>
+              </div>
+              <el-progress :percentage="progressPercent(row)" :stroke-width="5" :show-text="false"
+                :status="group(row)==='已完成' ? 'success' : group(row)==='需处理' ? 'warning' : undefined" />
+            </div>
+            <div class="progress-msg">{{ t(row.message) || '—' }}</div>
+            <div v-if="row.retryAt > now" class="hint">{{ t('限流等待 {value} 秒', { value: Math.ceil(row.retryAt-now) }) }}</div>
           </template>
         </el-table-column>
         <el-table-column :label="t('时间')" width="170"><template #default="{ row }">{{ displayTime(row.at) }}</template></el-table-column>
@@ -135,6 +158,12 @@ async function control(row:any, action:string) {
   load()
 }
 const filtered = computed(() => rows.value.filter(r => (kind.value==='全部' || r.kind===kind.value) && (view.value==='全部状态' || group(r)===view.value)))
+const runningCount = computed(() => rows.value.filter(r => group(r) === '进行中').length)
+function progressPercent(row: any) {
+  const total = Number(row.total || 0)
+  if (total <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((Number(row.done || 0) / total) * 100)))
+}
 let timer = 0, version = 0
 async function load() {
   const id = ++version
@@ -145,6 +174,7 @@ async function load() {
   loading.value = false
   error.value = res.code === 200 ? '' : res.msg
   rows.value = Array.isArray(res.data) ? res.data : []
+  if (res.code === 200) app.runningTasks = runningCount.value
 }
 async function act(row: any) {
   const ok = await ElMessageBox.confirm(row.canStop ? t('请求停止 {title}？', { title: row.title }) : t('重新向 {shop} 提交商品 {title}？', { shop: row.shop, title: row.title }), t('确认操作')).catch(() => false)
@@ -180,6 +210,20 @@ onDeactivated(stop)
 onBeforeUnmount(stop)
 </script>
 <style scoped>
-.hint { color:var(--erp-text-muted); font-size:12px; margin:6px 0 12px }
-.details { padding:12px 32px; overflow-wrap:anywhere }
+.tasks-head-title { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.tasks-card { padding:0; overflow:hidden; }
+.task-pills { display:flex; flex-wrap:wrap; gap:4px; }
+.task-pill {
+  padding:4px 10px; border-radius:6px; border:1px solid var(--erp-border);
+  background:var(--erp-surface); color:var(--erp-text-secondary); font:inherit; font-size:12.5px; cursor:pointer;
+}
+.task-pill:hover { background:var(--erp-hover); color:var(--erp-text); }
+.task-pill.is-active { background:var(--erp-hover); border-color:color-mix(in srgb, var(--erp-blue) 45%, var(--erp-border)); color:var(--erp-text); font-weight:550; }
+.hint { color:var(--erp-text-muted); font-size:12px; }
+.progress-cell { display:flex; flex-direction:column; gap:4px; margin-bottom:4px; max-width:240px; }
+.progress-meta { display:flex; justify-content:space-between; font-size:11.5px; color:var(--erp-text-secondary); }
+.progress-msg { font-size:12.5px; color:var(--erp-text); line-height:1.45; }
+.task-expand { padding:10px 28px; background:var(--erp-surface-subtle); overflow-wrap:anywhere; }
+.task-expand-id { font-size:12px; color:var(--erp-text-muted); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-bottom:6px; }
+.task-log-list { margin:0; padding-left:18px; display:flex; flex-direction:column; gap:4px; font-size:12.5px; color:var(--erp-text-secondary); }
 </style>

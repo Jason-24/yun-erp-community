@@ -178,6 +178,24 @@ class AutomationTests(unittest.TestCase):
             api.assert_not_called()
             send.assert_not_called()
 
+    def test_running_publish_count_respects_store_access_and_selection(self):
+        for shop in (self.shop, self.other):
+            for status in ('pending', 'processing', 'failed'):
+                PublishTask.create(dict(productId='mock', storeId=shop['store_id'], status=status))
+        credentials = dict(username='worker', password=secrets.token_urlsafe())
+        self.client.post('/api/accounts', json=dict(credentials, role='operator', storeIds=[self.pk]))
+        worker = self.app_client(credentials)
+        for count_only in ('0', '1'):
+            url = '/api/messages?countOnly=' + count_only
+            self.assertEqual(2, worker.get(url).json['data']['runningTasks'])
+            self.assertEqual(4, self.client.get(url).json['data']['runningTasks'])
+            self.assertEqual(2, self.client.get(url + '&storeId=' + str(self.pk)).json['data']['runningTasks'])
+            self.assertEqual(0, self.client.get(url + '&storeId=99999').json['data']['runningTasks'])
+        with patch.dict(scheduler._active_executions, {'orders_sync': {}}):
+            self.assertEqual(5, self.client.get(url).json['data']['runningTasks'])
+            self.assertEqual(2, self.client.get(url + '&storeId=' + str(self.pk)).json['data']['runningTasks'])
+            self.assertEqual(2, worker.get(url).json['data']['runningTasks'])
+
     def test_per_account_inbox_scope_read_archive_and_live_alert_change(self):
         self.product(self.other['id'],'private-other')
         self.synchronize(dict(postings=[dict(self.posting,status='awaiting_packaging',shipment_date='2020-01-01')],

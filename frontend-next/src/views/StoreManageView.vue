@@ -1,19 +1,33 @@
 <template>
   <div class="erp-page">
+    <header class="erp-heading">
+      <div class="page-head-title">
+        <h1>{{ t('Ozon 店铺列表') }}</h1>
+        <span class="head-count">{{ filteredStores.length }}</span>
+      </div>
+      <div class="erp-heading-actions">
+        <el-button :icon="Refresh" :loading="loading" @click="loadStores">{{ t('刷新') }}</el-button>
+        <el-button v-if="session.canManage" type="primary" :icon="Plus" @click="openDialog()">{{ t('添加店铺') }}</el-button>
+      </div>
+    </header>
+
     <div class="erp-card erp-card--table">
       <div class="erp-toolbar">
         <div class="erp-toolbar-left">
-          <strong style="font-size: 14px">{{ t('Ozon 店铺列表') }}</strong>
-          <el-input v-model="keyword" :placeholder="t('搜索店铺别名 / Client ID')" clearable style="width: 220px" />
-        </div>
-        <div class="erp-toolbar-right">
-          <el-button :icon="Refresh" @click="loadStores">{{ t('刷新') }}</el-button>
-          <el-button v-if="session.canManage" type="primary" :icon="Plus" @click="openDialog()">{{ t('添加店铺') }}</el-button>
+          <el-input v-model="keyword" :placeholder="t('搜索店铺别名 / Client ID')" clearable style="width: 260px; max-width: 100%" />
         </div>
       </div>
 
       <div class="erp-table-wrap" v-loading="loading">
-        <el-table :data="filteredStores" border stripe height="100%">
+        <el-table :data="filteredStores" height="100%">
+          <template #empty>
+            <div class="empty-guide">
+              <p>{{ keyword ? t('没有匹配的店铺') : t('尚未绑定 Ozon 店铺') }}</p>
+              <el-button v-if="!keyword && session.canManage" type="primary" size="small" :icon="Plus" @click="openDialog()">
+                {{ t('添加店铺') }}
+              </el-button>
+            </div>
+          </template>
           <el-table-column prop="alias" :label="t('店铺别名')" min-width="160" />
           <el-table-column prop="store_id" :label="t('Client-Id / 店铺 ID')" width="160">
             <template #default="{ row }">
@@ -28,17 +42,17 @@
           <el-table-column prop="store_group" :label="t('分组')" width="130">
             <template #default="{ row }">{{ row.storeGroup || row.store_group || t('未分组') }}</template>
           </el-table-column>
-          <el-table-column :label="t('授权状态')" width="110" align="center">
+          <el-table-column :label="t('授权状态')" width="115" align="center">
             <template #default="{ row }">
-              <el-tag :type="(row.authStatus || row.auth_status) === 'active' ? 'success' : 'danger'" size="small">
+              <el-tag :type="(row.authStatus || row.auth_status) === 'active' ? 'success' : 'danger'" size="small" effect="light">
                 {{ (row.authStatus || row.auth_status) === 'active' ? t('已授权') : t('未授权/异常') }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column v-if="session.canManage" :label="t('操作')" width="200" fixed="right" align="center">
+          <el-table-column v-if="session.canManage" :label="t('操作')" width="200" :fixed="wide ? 'right' : false" align="center">
             <template #default="{ row }">
               <el-button link type="primary" @click="openDialog(row)">{{ t('编辑') }}</el-button>
-              <el-button link type="success" @click="refreshAuth(row.id)">{{ t('验权') }}</el-button>
+              <el-button link type="success" :loading="Boolean(verifyingIds[row.id])" @click="refreshAuth(row.id)">{{ t('验权') }}</el-button>
               <el-popconfirm :title="t('确定删除该店铺？')" @confirm="deleteStore(row.id)">
                 <template #reference>
                   <el-button link type="danger">{{ t('删除') }}</el-button>
@@ -50,7 +64,7 @@
       </div>
     </div>
 
-    <el-dialog v-if="session.canManage" v-model="dialogVisible" :title="form.id ? t('编辑店铺') : t('添加 Ozon 店铺')" width="480px">
+    <el-dialog v-if="session.canManage" v-model="dialogVisible" :title="form.id ? t('编辑店铺') : t('添加 Ozon 店铺')" width="min(480px, 94vw)">
       <el-form :model="form" label-width="100px">
         <el-form-item :label="t('店铺别名')" required>
           <el-input v-model="form.alias" :placeholder="t('如：Ozon 跨境主店')" />
@@ -87,14 +101,15 @@ import { ElMessage } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import { useAppStore } from '@/stores/app'
-import { useSessionStore } from '@/stores/session'
+import { useProductListLayout } from '@/composables/useProductListLayout'
 
 defineOptions({ name: 'StoreManage' })
 
 const appStore = useAppStore()
-const session = useSessionStore()
+const { session, wide } = useProductListLayout()
 const loading = ref(false)
 const saving = ref(false)
+const verifyingIds = reactive<Record<number | string, boolean>>({})
 const stores = ref<any[]>([])
 const keyword = ref('')
 const dialogVisible = ref(false)
@@ -172,12 +187,18 @@ async function saveStore() {
 }
 
 async function refreshAuth(id: number) {
-  const res = await erpApi.refreshStoreAuth(id)
-  if (res.code === 200) {
-    ElMessage.success(t('授权验证通过'))
-    loadStores()
-  } else {
-    ElMessage.error(res.msg || t('授权验证失败'))
+  if (verifyingIds[id]) return
+  verifyingIds[id] = true
+  try {
+    const res = await erpApi.refreshStoreAuth(id)
+    if (res.code === 200) {
+      ElMessage.success(t('授权验证通过'))
+      loadStores()
+    } else {
+      ElMessage.error(res.msg || t('授权验证失败'))
+    }
+  } finally {
+    verifyingIds[id] = false
   }
 }
 

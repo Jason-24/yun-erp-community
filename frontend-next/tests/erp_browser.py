@@ -27,7 +27,12 @@ def run(page):
                                            'online.stock', 'online.sync', 'online.delete', 'warehouses.read',
                                            'warehouses.sync', 'sales.sync', 'admin.manage']},
         '/api/stores': {'list': [{'id': 42, 'store_id': 'demo', 'alias': 'Demo'}]},
-        '/api/messages': {'list': [], 'unread': 0, 'total': 0},
+        '/api/messages': {'list': [], 'unread': 0, 'total': 0, 'runningTasks': 2},
+        '/api/sales/stats': {'snapshot': {
+            'orderedUnits': 0, 'revenue': 0, 'exchangeRateCnyToRub': 12.5,
+            'daily': [{'date': '2026-12-01', 'revenue': None, 'orderedUnits': None, 'saved': False},
+                      {'date': '2026-12-02', 'revenue': 0, 'orderedUnits': 0, 'saved': True}],
+        }, 'coverage': {'savedDays': 1, 'totalDays': 2}},
         '/api/dashboard/stats': {
             'metrics': [{'key': 'failedPublish', 'label': '发布异常', 'value': 1},
                         {'key': 'todayCollected', 'label': '今日采集', 'value': 1},
@@ -72,6 +77,14 @@ def run(page):
             body = req.post_data_json
             writes.append((path, body))
             data = body
+            if path == '/api/products/collect':
+                product_id = 'C' if calls[path] == 1 else 'D'
+                data = fixtures['/api/products/' + product_id] = dict(body, id=product_id)
+            if path == '/api/products/C':
+                fixtures[path] = body
+            if path == '/api/publish/preflight':
+                data = dict(store='Demo', currency='RUB', authorized=True,
+                            rows=[dict(id='D', count=1, errors=[], warnings=[])])
             if path.endswith('/stock'):
                 if calls[path] == 1:
                     data = {'stockUpdate': {'status': 'submitted', 'message': '等待平台回读'}}
@@ -96,6 +109,7 @@ def run(page):
 
     page.goto(ORIGIN + '/#/home')
     expect(page.locator('.quick-grid')).to_be_visible()
+    expect(page.locator('.header-tasks .task-badge')).to_have_text('2')
     visit('/collect')
     expect(page.locator('.erp-prod-title')).to_have_text('Cup')
     switch_language('English', 'en')
@@ -158,11 +172,56 @@ def run(page):
     expect(page.locator('.editor-head-title')).to_have_text('Updated')
     assert [(path, body['id'], body['title']) for path, body in writes] == [('/api/products/B', 'B', 'Bag')]
     assert writes[0][1]['skus'][0]['stock'] == 0
-    page.once('dialog', lambda d: d.dismiss())
     page.get_by_text('返回采集箱', exact=True).click()
+    confirm_box = page.locator('.el-message-box:visible')
+    expect(confirm_box).to_be_visible()
+    confirm_box.get_by_role('button', name='继续编辑', exact=True).click()
+    expect(confirm_box).not_to_be_visible()
     expect(page.locator('.editor-head-title')).to_have_text('Updated')
     page.get_by_text('100 个 SKU 未填重量', exact=True).click()
     expect(page.locator('[data-field="sku-weight"] input').first).to_be_focused()
+    visit('/collect/new')
+    expect(page.get_by_text('未保存草稿', exact=True)).to_be_visible()
+    page.locator('.title-input-row input').fill('Notebook')
+    visit('/home')
+    visit('/collect/new')
+    expect(page.locator('.title-input-row input')).to_have_value('Notebook')
+    assert calls['/api/products/collect'] == 0
+    # Edit during the first save. The second save must update the created record.
+    pending = []
+    page.route('**/api/products/collect', lambda route: pending.append(route), times=1)
+    with page.expect_request('**/api/products/collect'):
+        page.keyboard.press('Control+s')
+    page.locator('.title-input-row input').fill('Notebook revised')
+    respond(pending.pop())
+    expect(page.get_by_text('保存期间有新修改，请再次保存', exact=True)).to_be_visible()
+    path, body = writes.pop()
+    assert path == '/api/products/collect' and body['title'] == 'Notebook'
+    assert body['storeId'] == 'demo' and body['skus'][0]['manual']
+    page.keyboard.press('Control+s')
+    expect(page).to_have_url(ORIGIN + '/#/collect/edit/C')
+    expect(page.locator('.editor-head-title')).to_have_text('Notebook revised')
+    assert calls['/api/products/collect'] == 1
+    assert writes.pop()[0] == '/api/products/C'
+    visit('/collect/new')
+    page.locator('.title-input-row input').fill('Pen')
+    page.get_by_role('button', name='保存并上架', exact=True).click()
+    expect(page).to_have_url(ORIGIN + '/#/collect/edit/D')
+    check = page.get_by_role('dialog', name='上架前检查')
+    expect(check).to_contain_text('本地检查通过')
+    assert writes.pop() == ('/api/publish/preflight', dict(storeId='demo', productIds=['D'], estimate=False))
+    assert writes.pop()[0] == '/api/products/collect' and calls['/api/publish'] == 0
+    check.get_by_role('button', name='取消', exact=True).click()
+    expect(check).not_to_be_visible()
+    page.set_viewport_size({'width': 390, 'height': 844})
+    visit('/collect')
+    expect(page.locator('.mobile-product-ops')).to_contain_text('上架')
+    visit('/online-products')
+    expect(page.locator('.mobile-card-actions')).to_contain_text('改库存')
+    page.set_viewport_size({'width': 1460, 'height': 864})
+    visit('/sales')
+    expect(page.locator('.trend-col').first).to_have_attribute('title', '2026-12-01 · 未同步')
+    expect(page.locator('.trend-col').last).to_have_attribute('title', '2026-12-02 · 0 件 · ₽0')
     visit('/calculator')
     calc = page.get_by_role('button', name='立即测算')
     calc.click()
@@ -177,6 +236,15 @@ def run(page):
     expect(page.get_by_text('25.00%', exact=True)).to_be_visible()
     path, body = writes.pop()
     assert path == '/api/pricing/profit' and body['sellPriceRub'] == 1299
+    cost = page.get_by_role('spinbutton').first
+    cost.fill('0')
+    cost.blur()
+    expect(page.locator('.calc-live-badge')).not_to_be_visible()
+    expect(calc).to_be_enabled()
+    cost.fill('40')
+    cost.blur()
+    expect(page.locator('.calc-live-badge')).to_be_visible()
+    assert writes.pop()[1]['costCny'] == 40
     for label, endpoint, key, value in [
         ('今日采集', 'products', 'createdDate', 'today'),
         ('待上架', 'products', 'view', 'pending'),

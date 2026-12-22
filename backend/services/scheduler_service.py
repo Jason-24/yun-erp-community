@@ -44,6 +44,12 @@ def _release_execution(job_id):
         _active_executions.pop(job_id, None)
 
 
+def running_job_count():
+    """Count current jobs without loading configuration and logs for each inbox poll."""
+    with _execution_lock:
+        return len(_active_executions)
+
+
 def _utcnow():
     """UTC 时间字符串，与库内 datetime('now') 默认值保持同一时区"""
     return datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')

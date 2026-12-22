@@ -41,14 +41,18 @@
         <button type="button" class="account-menu" :aria-label="account + t(' 账号菜单')">
           <b>{{ accountInitial }}</b>
           <template v-if="!collapsed">
-            <span>{{ account }}</span><small v-if="!session.demo">{{ session.user.role?.startsWith('custom:') ? session.user.roleName : t(session.user.roleName) }}</small><el-icon><Sort /></el-icon>
+            <span class="account-meta">
+              <span class="account-name">{{ account }}</span>
+              <small v-if="!session.demo" class="account-role">{{ session.user.role?.startsWith('custom:') ? session.user.roleName : t(session.user.roleName) }}</small>
+            </span>
+            <el-icon><Sort /></el-icon>
           </template>
         </button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item v-if="session.can('products.write')" @click="quickCreateProduct">{{ t('新建商品') }}</el-dropdown-item>
             <el-dropdown-item v-if="session.canManage" @click="showPair = true">{{ t('扩展配对') }}</el-dropdown-item>
             <el-dropdown-item @click="inbox?.open(true)">{{ t('系统公告') }}</el-dropdown-item>
+            <el-dropdown-item @click="appStore.toggleTheme()">{{ appStore.darkMode ? t('切换亮色') : t('切换暗色') }}</el-dropdown-item>
             <el-dropdown-item v-if="session.canManage" @click="router.push('/accounts')">{{ t('账号与权限') }}</el-dropdown-item>
             <el-dropdown-item v-if="session.canChangePassword" @click="showPassword = true">{{ t('修改密码') }}</el-dropdown-item>
             <el-dropdown-item divided @click="logout">{{ t('退出登录') }}</el-dropdown-item>
@@ -63,23 +67,23 @@
         <button class="tool mobile-only" type="button" :aria-label="menuOpen ? t('收起侧栏') : t('展开侧栏')" @click="toggleMenu">
           <el-icon><Fold v-if="menuOpen"/><Expand v-else/></el-icon>
         </button>
-        <div v-if="appStore.visitedTabs.length === 1" class="page-name">
-          <el-icon><component :is="activeIcon" /></el-icon>{{ currentTitle }}
-        </div>
-        <div v-else class="tabs-frame">
-          <nav ref="tabs" :aria-label="t('打开的页面')" class="erp-tabs-scroll">
-            <div v-for="tab in appStore.visitedTabs" :key="tab.path" class="erp-tag-tab"
-              :class="{ 'is-active': route.path === tab.path }">
-              <button type="button" class="tab-link" :title="tabTitle(tab)" :aria-current="route.path === tab.path ? 'page' : undefined"
-                @click="router.push(tab.path)">
-                <span v-if="tab.dirty" class="erp-tag-dirty-dot" :title="t('有未保存修改')"></span>
-                <span class="erp-tag-label">{{ tabTitle(tab) }}</span>
-              </button>
-              <button v-if="!tab.affix" type="button" class="erp-tag-close" :aria-label="t('关闭') + ' ' + tabTitle(tab)"
-                @click="handleCloseTab(tab.path)"><el-icon><Close /></el-icon></button>
-            </div>
-          </nav>
-          <el-dropdown trigger="click" @command="handleTabMenu">
+        <div class="tabs-frame">
+          <div class="tabs-viewport" :class="{ 'fade-left': tabFadeLeft, 'fade-right': tabFadeRight }">
+            <nav ref="tabs" :aria-label="t('打开的页面')" class="erp-tabs-scroll" @scroll="updateTabFade" @wheel="onTabsWheel">
+              <div v-for="tab in appStore.visitedTabs" :key="tab.path" class="erp-tag-tab"
+                :class="{ 'is-active': route.path === tab.path }">
+                <button type="button" class="tab-link" :title="tabTitle(tab)" :aria-current="route.path === tab.path ? 'page' : undefined"
+                  @click="router.push(tab.path)" @auxclick.middle.prevent="!tab.affix && handleCloseTab(tab.path)">
+                  <el-icon v-if="appStore.visitedTabs.length === 1" class="single-tab-icon"><component :is="activeIcon" /></el-icon>
+                  <span v-if="tab.dirty" class="erp-tag-dirty-dot" :title="t('有未保存修改')"></span>
+                  <span class="erp-tag-label">{{ tabTitle(tab) }}</span>
+                </button>
+                <button v-if="!tab.affix" type="button" class="erp-tag-close" :aria-label="t('关闭') + ' ' + tabTitle(tab)"
+                  @click="handleCloseTab(tab.path)"><el-icon><Close /></el-icon></button>
+              </div>
+            </nav>
+          </div>
+          <el-dropdown v-if="appStore.visitedTabs.length > 1" trigger="click" @command="handleTabMenu">
             <button type="button" :title="t('页签操作')" class="tool tabs-more"><el-icon><ArrowDown /></el-icon></button>
             <template #dropdown>
               <el-dropdown-menu>
@@ -101,14 +105,19 @@
             <el-option v-for="s in appStore.stores" :key="s.store_id || s.id"
               :label="s.alias + ' (' + (s.currency || 'CNY') + ')'" :value="String(s.store_id || s.id)" />
           </el-select>
-          <el-button v-if="session.can('products.write') && route.path !== '/collect'" type="primary" class="header-create" :icon="Plus"
+          <el-button v-if="session.can('products.write') && route.path !== '/collect' && route.path !== '/collect/new'" type="primary" class="header-create" :icon="Plus"
             @click="quickCreateProduct">{{ t('新建商品') }}</el-button>
           <span v-if="session.readOnly" class="read-only"><el-icon><View /></el-icon>{{ session.demo ? t('只读演示') : t('只读') }}</span>
           <el-button v-if="session.canManage" text class="header-pair" @click="showPair = true">{{ t('扩展配对') }}</el-button>
-          <button type="button" class="tool" :aria-label="t('查看任务进度')" :title="t('任务中心')" @click="router.push('/tasks')"><el-icon><Tickets /></el-icon></button>
+          <button type="button" class="tool header-tasks" :class="{ 'has-running': appStore.runningTasks > 0 }"
+            :aria-label="t('查看任务进度')" :title="appStore.runningTasks > 0 ? t('任务中心（{count} 个进行中）', { count: appStore.runningTasks }) : t('任务中心')"
+            @click="router.push('/tasks')">
+            <el-icon><Tickets /></el-icon>
+            <span v-if="appStore.runningTasks > 0" class="task-badge">{{ appStore.runningTasks > 9 ? '9+' : appStore.runningTasks }}</span>
+          </button>
           <MessageCenter ref="inbox" />
           <LanguageSwitcher compact />
-          <button type="button" class="tool" :aria-label="appStore.darkMode ? t('切换亮色') : t('切换暗色')"
+          <button type="button" class="tool header-theme" :aria-label="appStore.darkMode ? t('切换亮色') : t('切换暗色')"
             :title="appStore.darkMode ? t('切换亮色') : t('切换暗色')" @click="appStore.toggleTheme()">
             <el-icon><Sunny v-if="appStore.darkMode"/><Moon v-else/></el-icon>
           </button>
@@ -119,7 +128,7 @@
       <main class="erp-workspace">
         <router-view v-slot="{ Component, route: currentRoute }">
           <keep-alive :include="appStore.cachedViews" :max="12">
-            <component v-if="currentRoute.name !== 'ProductEditor'" :is="Component" :key="currentRoute.path" />
+            <component v-if="!isEditorRoute(currentRoute.name)" :is="Component" :key="currentRoute.path" />
           </keep-alive>
           <!-- Closing a specific editor must dispose its draft, even when other editors remain open. -->
           <keep-alive v-for="tab in editorTabs" :key="tab.path">
@@ -163,7 +172,6 @@ import {
 import { useAppStore, tabTitle } from '@/stores/app'
 import { useSessionStore } from '@/stores/session'
 import PasswordDialog from '@/components/PasswordDialog.vue'
-import { erpApi } from '@/api/erp'
 import CommandMenu from '@/components/CommandMenu.vue'
 import MessageCenter from '@/components/MessageCenter.vue'
 import YunMark from '@/components/YunMark.vue'
@@ -177,6 +185,23 @@ const account = computed(() => session.user?.nickname || session.user?.username 
 const showPassword = ref(false)
 const accountInitial = computed(() => account.value.charAt(0).toLocaleUpperCase() || 'A')
 const tabs = ref<HTMLElement>()
+const tabFadeLeft = ref(false)
+const tabFadeRight = ref(false)
+function updateTabFade() {
+  const el = tabs.value
+  if (!el) { tabFadeLeft.value = tabFadeRight.value = false; return }
+  tabFadeLeft.value = el.scrollLeft > 4
+  tabFadeRight.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 4
+}
+function onTabsWheel(event: WheelEvent) {
+  const el = tabs.value
+  if (!el || el.scrollWidth <= el.clientWidth) return
+  if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+    event.preventDefault()
+    el.scrollLeft += event.deltaY
+    updateTabFade()
+  }
+}
 const commands = ref<InstanceType<typeof CommandMenu>>()
 function openCommands() {
   menuOpen.value = false
@@ -203,9 +228,11 @@ function onShortcut(e: KeyboardEvent) {
 }
 narrow.addEventListener('change', resizeMenu)
 window.addEventListener('keydown', onShortcut)
+window.addEventListener('resize', updateTabFade)
 onBeforeUnmount(() => {
   narrow.removeEventListener('change', resizeMenu)
   window.removeEventListener('keydown', onShortcut)
+  window.removeEventListener('resize', updateTabFade)
 })
 const showPair = ref(false)
 const pairToken = ref('')
@@ -245,7 +272,8 @@ async function logout() {
 }
 
 const appStore = useAppStore()
-const editorTabs = computed(() => appStore.visitedTabs.filter(t => t.name === 'ProductEditor'))
+const isEditorRoute = (name?: unknown) => name === 'ProductEditor' || name === 'ProductCreate'
+const editorTabs = computed(() => appStore.visitedTabs.filter(t => isEditorRoute(t.name)))
 function preventDraftLoss(event: BeforeUnloadEvent) {
   if (editorTabs.value.some(tab => tab.dirty)) {
     event.preventDefault()
@@ -316,10 +344,6 @@ const folded = ref<string[]>([])
 function toggleGroup(label: string) {
   folded.value = folded.value.includes(label) ? folded.value.filter(g => g !== label) : [...folded.value, label]
 }
-const currentTitle = computed(() => {
-  const tab = appStore.visitedTabs.find((t) => t.path === route.path || t.path === route.fullPath)
-  return tab ? tabTitle(tab) : t(String(route.meta.title || '工作台'))
-})
 
 const selectedStore = computed({
   get: () => appStore.activeStoreId,
@@ -334,50 +358,52 @@ watch(
     menuOpen.value = false
     const activeGroup = navGroups.value.find(g => g.items.some(item => item.path === activeMenu.value))
     if (activeGroup && folded.value.includes(activeGroup.label)) toggleGroup(activeGroup.label)
-    nextTick(() => tabs.value?.querySelector('.is-active')?.scrollIntoView({ block:'nearest', inline:'nearest' }))
-    const isEditor = route.name === 'ProductEditor'
+    const isEditor = isEditorRoute(route.name)
+    const isNewEditor = route.name === 'ProductCreate'
     appStore.addTab({
       path: route.path,
       name: String(route.name || ''),
-      title: isEditor
-        ? String(route.params.id || '').slice(-6)
-        : String(route.meta.title || '页面'),
+      title: isNewEditor
+        ? '新建商品'
+        : isEditor
+          ? String(route.params.id || '').slice(-6)
+          : String(route.meta.title || '页面'),
       affix: Boolean(route.meta.affix),
+    })
+    nextTick(() => {
+      tabs.value?.querySelector('.is-active')?.scrollIntoView({ block:'nearest', inline:'nearest' })
+      updateTabFade()
     })
   },
   { immediate: true }
 )
 
-function handleCloseTab(path: string) {
-  if (!appStore.confirmClose([path])) return
+async function handleCloseTab(path: string) {
+  if (!await appStore.confirmClose([path])) return
   const isCurrent = route.path === path || route.fullPath === path
   const nextPath = appStore.closeTab(path)
   if (isCurrent) router.push(nextPath)
+  nextTick(updateTabFade)
 }
 
-function handleTabMenu(cmd: string) {
+async function handleTabMenu(cmd: string) {
   if (cmd.startsWith('/')) {
     router.push(cmd)
     return
   }
   const closing = editorTabs.value.filter(tab => cmd === 'all' || tab.path !== route.path)
-  if (!appStore.confirmClose(closing.map(tab => tab.path))) return
+  if (!await appStore.confirmClose(closing.map(tab => tab.path))) return
   if (cmd === 'other') {
     appStore.closeOtherTabs(route.path)
   } else if (cmd === 'all') {
     const nextPath = appStore.closeAllTabs()
     router.push(nextPath)
   }
+  nextTick(updateTabFade)
 }
 
-async function quickCreateProduct() {
-  const res = await erpApi.collectProduct({ title: '新建商品', platform: 'manual', storeId: appStore.activeStore?.store_id })
-  if (res.code === 200 && res.data?.id) {
-    ElMessage.success(t('已创建商品，正在打开独立编辑页签'))
-    router.push(`/collect/edit/${res.data.id}`)
-  } else {
-    ElMessage.error(res.msg || t('创建失败'))
-  }
+function quickCreateProduct() {
+  router.push('/collect/new')
 }
 
 </script>
@@ -428,10 +454,11 @@ kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-s
 }
 .erp-side-menu :deep(.el-sub-menu .el-menu-item) { min-width:0; padding-left:40px; }
 .account-dropdown { margin:7px 11px 11px; }
-.account-menu { color:var(--erp-text); gap:10px; width:100%; padding:7px 10px; font-weight:500; font-size:13px; border-radius:7px; }
-.account-menu b { display:grid; place-items:center; flex:none; border-radius:50%; width:26px; height:26px; background:#6465a9; color:#fff; font:600 13px 'Segoe UI',sans-serif; }
-.account-menu span { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
-.account-menu small { color:var(--erp-text-muted); max-width:48%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.account-menu { color:var(--erp-text); gap:10px; width:100%; padding:7px 10px; font-weight:500; font-size:13px; border-radius:7px; text-align:left; }
+.account-menu b { display:grid; place-items:center; flex:none; border-radius:50%; width:28px; height:28px; background:#6465a9; color:#fff; font:600 13px 'Segoe UI',sans-serif; }
+.account-meta { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; line-height:1.25; }
+.account-name { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; font-size:13px; font-weight:550; }
+.account-role { color:var(--erp-text-muted); font-size:11px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .account-menu .el-icon { color:var(--erp-text-muted); margin-left:auto; }
 .is-collapsed .brand-row,.is-collapsed .account-menu { justify-content:center; padding:0; }
 .is-collapsed .search-launch { margin:3px auto 10px; padding:0 8px; }
@@ -448,18 +475,31 @@ kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-s
 .erp-store-select :deep(.el-select__wrapper:hover) { background:var(--erp-hover); }
 .read-only { display:flex; align-items:center; gap:6px; color:var(--erp-text-muted); font-size:12px; border-right:1px solid var(--erp-border); margin-right:5px; padding-right:15px; white-space:nowrap; }
 .read-only .el-icon { font-size:15px; }
-.page-name { min-width:0; overflow:hidden; white-space:nowrap; gap:9px; font-weight:600; font-size:14px; }
-.page-name .el-icon { font-size:16px; color:var(--erp-text-secondary); }
-.tabs-frame { flex:1; min-width:0; gap:5px; }
-.erp-tabs-scroll { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; }
-.erp-tag-tab { flex:none; display:flex; padding:0 5px; color:var(--erp-text-secondary); align-items:center; border-radius:6px; }
-.erp-tag-tab.is-active { background:var(--erp-hover); color:var(--erp-text); }
+.tabs-frame { flex:1; min-width:0; gap:4px; }
+.tabs-viewport { position:relative; flex:1; min-width:0; overflow:hidden; }
+.tabs-viewport.fade-left::before, .tabs-viewport.fade-right::after {
+  content:''; position:absolute; top:0; bottom:0; width:22px; pointer-events:none; z-index:2;
+}
+.tabs-viewport.fade-left::before { left:0; background:linear-gradient(90deg, var(--erp-surface) 15%, transparent); }
+.tabs-viewport.fade-right::after { right:0; background:linear-gradient(270deg, var(--erp-surface) 15%, transparent); }
+.erp-tabs-scroll { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; scroll-behavior:smooth; }
+.erp-tag-tab { flex:none; display:flex; padding:0 5px; color:var(--erp-text-secondary); align-items:center; border-radius:6px; transition:background .12s, color .12s; }
+.erp-tag-tab.is-active { background:var(--erp-hover); color:var(--erp-text); font-weight:550; }
 .tab-link { height:29px; gap:6px; padding:0 6px; }
+.single-tab-icon { font-size:15px; color:var(--erp-text-secondary); }
 .erp-tag-label { max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .erp-tag-close { display:grid; place-items:center; width:18px; height:18px; color:var(--erp-text-muted); border-radius:4px; }
 .erp-tag-close:hover { background:var(--erp-border); color:var(--erp-text); }
 .erp-tag-dirty-dot { display:block; border-radius:50%; background:var(--erp-yellow); width:6px; height:6px; }
 .tabs-more { font-size:12px; }
+.header-tasks { position:relative; }
+.header-tasks.has-running { color:var(--erp-blue); }
+.task-badge {
+  position:absolute; top:-4px; right:-5px; min-width:16px; padding:0 3px; border-radius:10px;
+  font:600 10px/16px system-ui; background:var(--erp-blue); color:#fff; text-align:center;
+  animation:taskPulse 1.8s ease-in-out infinite;
+}
+@keyframes taskPulse { 0%,100% { opacity:1; } 50% { opacity:.65; } }
 .erp-workspace { flex:1; min-height:0; overflow:auto; position:relative; }
 .mobile-shade,.mobile-only { display:none; }
 @media(max-height:805px){
@@ -475,21 +515,21 @@ kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-s
   .erp-sidebar { position:absolute; inset:0 auto 0 0; box-shadow:7px 0 30px #18182919; }
   .is-collapsed .erp-sidebar { display:none; }
   .mobile-shade { display:block; position:absolute; inset:0; background:#19193133; z-index:19; }
-  .erp-header { padding:0 10px; gap:5px; }
-  .erp-header .header-pair,.erp-header .header-create,.read-only .el-icon { display:none; }
-  .erp-store-select { width:100px; margin-right:0; }
+  .erp-header { padding:0 10px; gap:6px; }
+  .erp-header .header-pair,.erp-header .header-create,.erp-header .header-tasks,.erp-header .header-theme,.read-only .el-icon { display:none; }
+  .erp-store-select { width:126px; margin-right:0; }
   .read-only { padding:0 6px; border:0; margin:0; }
-  .erp-header-right { gap:1px; }
+  .erp-header-right { gap:3px; }
   .erp-tag-tab { min-width:0; max-width:100%; }
   .tab-link { min-width:0; }
   .erp-tag-close,.tabs-more { flex:none; }
   .erp-tag-tab:not(.is-active) { display:none; }
-  .erp-tag-label { max-width:clamp(52px,calc(100vw - 305px),130px); }
+  .erp-tag-label { max-width:clamp(74px,calc(100vw - 250px),160px); }
 }
 @media(max-width:520px){
-  .erp-store-select { width:clamp(82px,calc(100vw - 288px),110px); }
-  .erp-header { padding:0 5px; gap:2px; }
+  .erp-store-select { width:clamp(98px,calc(100vw - 245px),132px); }
+  .erp-header { padding:0 6px; gap:3px; }
   .read-only { max-width:85px; white-space:normal; }
-  .erp-tag-tab,.tab-link { padding:0; }
+  .erp-tag-tab,.tab-link { padding:0 4px; }
 }
 </style>

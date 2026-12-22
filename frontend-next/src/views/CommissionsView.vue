@@ -1,14 +1,23 @@
 <template>
   <div class="erp-page">
+    <header class="erp-heading">
+      <h1>{{ t('Ozon 类目佣金表') }}</h1>
+      <div class="erp-heading-actions">
+        <input ref="fileInput" type="file" accept=".xlsx,.xls,.csv" style="display: none" @change="handleImport" />
+        <el-button type="primary" :loading="importing" @click="fileInput?.click()">
+          {{ t('导入官方佣金 Excel') }}
+        </el-button>
+      </div>
+    </header>
+
     <div class="erp-card erp-card--table">
       <div class="erp-toolbar">
         <div class="erp-toolbar-left">
-          <strong style="font-size: 14px">{{ t('Ozon 类目佣金表') }}</strong>
           <el-select
             v-if="versions.length"
             v-model="query.versionId"
             :placeholder="t('选择佣金版本')"
-            style="width: 210px"
+            style="width: 210px; max-width: 100%"
             @change="handleSearch"
           >
             <el-option
@@ -22,23 +31,16 @@
             v-model="query.keyword"
             :placeholder="t('搜索类目 / 商品类型名称')"
             clearable
-            style="width: 240px"
+            style="width: 250px; max-width: 100%"
             @keyup.enter="handleSearch"
             @clear="handleSearch"
           />
-          <el-button type="primary" plain @click="handleSearch">{{ t('查询') }}</el-button>
-        </div>
-
-        <div class="erp-toolbar-right">
-          <label class="el-button el-button--primary el-button--small" style="cursor: pointer">
-            {{ t('导入官方佣金 Excel') }}
-            <input type="file" accept=".xlsx,.xls,.csv" style="display: none" @change="handleImport" />
-          </label>
+          <el-button @click="handleSearch">{{ t('查询') }}</el-button>
         </div>
       </div>
 
       <div class="erp-table-wrap" v-loading="loading">
-        <el-table :data="rows" border stripe height="100%">
+        <el-table :data="rows" height="100%">
           <el-table-column prop="category" :label="t('一级/二级类目')" min-width="200" />
           <el-table-column prop="type_name" :label="t('商品类型')" min-width="200">
             <template #default="{ row }">{{ row.type_name || row.product_type || row.name || '-' }}</template>
@@ -68,7 +70,7 @@
           v-model:page-size="query.pageSize"
           :page-sizes="[30, 50, 100]"
           :total="total"
-          layout="sizes, prev, pager, next"
+          :layout="wide ? 'sizes, prev, pager, next' : 'prev, pager, next'"
           background
           @current-change="loadList"
           @size-change="handleSearch"
@@ -83,10 +85,14 @@ import { t } from '@/i18n'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { erpApi } from '@/api/erp'
+import { useProductListLayout } from '@/composables/useProductListLayout'
 
 defineOptions({ name: 'Commissions' })
 
+const { wide } = useProductListLayout()
 const loading = ref(false)
+const importing = ref(false)
+const fileInput = ref<HTMLInputElement>()
 const versions = ref<any[]>([])
 const rows = ref<any[]>([])
 const total = ref(0)
@@ -138,7 +144,7 @@ async function handleImport(e: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  loading.value = true
+  importing.value = true
   try {
     const res = await erpApi.importCommissions(file)
     if (res.code === 200) {
@@ -149,7 +155,7 @@ async function handleImport(e: Event) {
       ElMessage.error(res.msg || t('导入失败'))
     }
   } finally {
-    loading.value = false
+    importing.value = false
   }
 }
 

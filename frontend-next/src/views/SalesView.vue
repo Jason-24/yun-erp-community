@@ -1,48 +1,91 @@
 <template>
   <div class="erp-page">
-    <!-- Filter & Sync Bar -->
-    <div class="erp-card" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px">
-      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
-        <el-radio-group v-model="preset" size="small" @change="applyPreset">
-          <el-radio-button value="7">{{ t('近 7 天') }}</el-radio-button>
-          <el-radio-button value="30">{{ t('近 30 天') }}</el-radio-button>
-          <el-radio-button value="90">{{ t('近 90 天') }}</el-radio-button>
-        </el-radio-group>
-        <el-date-picker
-          v-model="dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          :range-separator="t('至')"
-          :start-placeholder="t('开始日期')"
-          :end-placeholder="t('结束日期')"
-          style="width: 240px"
-          @change="loadStats"
-        />
-        <el-button type="primary" plain @click="loadStats">{{ t('查询本地快照') }}</el-button>
+    <header class="erp-heading">
+      <div class="page-head-title">
+        <h1>{{ t('销售统计') }}</h1>
+        <span class="head-sub">{{ appStore.activeStore?.alias || t('全部店铺') }} · {{ t('仅读取本地已同步快照') }}</span>
       </div>
-      <div style="display: flex; align-items: center; gap: 8px">
+      <div class="erp-heading-actions">
         <el-button v-if="session.can('sales.sync')" type="primary" :loading="syncing" :icon="Refresh" @click="syncSales">
           {{ t('从 Ozon 同步销量') }}
         </el-button>
       </div>
+    </header>
+
+    <!-- Summary KPI Grid (Single store + All stores) -->
+    <div class="sales-kpi-grid" v-loading="loading">
+      <div class="erp-card kpi-card">
+        <div class="kpi-lbl">{{ t('区间下单件数') }}</div>
+        <div class="kpi-val mono">{{ kpiSummary.units }}</div>
+      </div>
+      <div class="erp-card kpi-card">
+        <div class="kpi-lbl">{{ t('销售额 (RUB)') }}</div>
+        <div class="kpi-val mono">{{ kpiSummary.revenue }}</div>
+      </div>
+      <div class="erp-card kpi-card">
+        <div class="kpi-lbl">{{ t('估算销售额 (CNY)') }}</div>
+        <div class="kpi-val mono">{{ kpiSummary.cny }}</div>
+      </div>
+      <div class="erp-card kpi-card">
+        <div class="kpi-lbl">{{ appStore.activeStoreId ? t('已同步天数 / 区间天数') : t('已同步店铺数') }}</div>
+        <div class="kpi-val mono">{{ kpiSummary.coverage }}</div>
+      </div>
     </div>
 
-    <div v-if="appStore.activeStoreId" class="sales-kpi-grid" v-loading="loading">
-      <div class="erp-card"><div class="kpi-lbl">{{ t('区间下单件数') }}</div><div class="kpi-val mono">{{ summary.orderedUnits ?? '—' }}</div></div>
-      <div class="erp-card"><div class="kpi-lbl">{{ t('销售额 (RUB)') }}</div><div class="kpi-val mono">{{ summary.revenue?.toLocaleString(locale) ?? '—' }}</div></div>
-      <div class="erp-card"><div class="kpi-lbl">{{ t('估算销售额 (CNY)') }}</div><div class="kpi-val mono">{{ asCny(summary) }}</div></div>
-      <div class="erp-card"><div class="kpi-lbl">{{ t('已同步天数 / 区间天数') }}</div><div class="kpi-val mono">{{ coverage.savedDays ?? 0 }} / {{ coverage.totalDays ?? '—' }}</div></div>
+    <!-- Lightweight Trend Chart for single-store daily series -->
+    <div v-if="appStore.activeStoreId && trendBars.length" class="erp-card trend-card">
+      <div class="trend-head">
+        <strong>{{ t('每日销售额趋势 (RUB)') }}</strong>
+        <span class="head-sub mono">
+          {{ focusedDay ? dayLabel(focusedDay) : `${trendBars[0]?.date} ~ ${trendBars[trendBars.length - 1]?.date}` }}
+        </span>
+      </div>
+      <div class="trend-bars" @mouseleave="focusedDay = undefined">
+        <button
+          v-for="bar in trendBars"
+          :key="bar.date"
+          type="button"
+          class="trend-col"
+          :title="dayLabel(bar)"
+          @mouseenter="focusedDay = bar"
+          @focus="focusedDay = bar"
+        >
+          <span class="trend-bar" :style="{ height: bar.pct + '%' }" :class="{ 'is-zero': !bar.revenue }" />
+        </button>
+      </div>
     </div>
 
     <div class="erp-card erp-card--table">
       <div class="erp-toolbar">
-        <strong>{{ appStore.activeStoreId ? t('每日销售明细') : t('各店铺销售概览') }}</strong>
-        <span style="font-size: 12px; color: var(--erp-text-muted)"> {{ t('店铺') }} {{ appStore.activeStore?.alias || t('全部店铺') }} {{ t('· 仅读取本地已同步快照') }}
-        </span>
+        <div class="erp-toolbar-left">
+          <div class="preset-pills" role="radiogroup" :aria-label="t('统计周期')">
+            <button v-for="p in presets" :key="p.value" type="button" role="radio" class="preset-pill"
+              :class="{ 'is-active': preset === p.value }" :aria-checked="preset === p.value"
+              @click="preset = p.value; applyPreset()">
+              {{ t(p.label) }}
+            </button>
+          </div>
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            :range-separator="t('至')"
+            :start-placeholder="t('开始日期')"
+            :end-placeholder="t('结束日期')"
+            style="width: 240px; max-width: 100%"
+            @change="preset = ''; loadStats()"
+          />
+          <el-button @click="loadStats">{{ t('查询本地快照') }}</el-button>
+        </div>
+        <strong class="table-title">{{ appStore.activeStoreId ? t('每日销售明细') : t('各店铺销售概览') }}</strong>
       </div>
       <div class="erp-table-wrap" v-loading="loading">
-        <el-table :data="dailyRows" border stripe height="100%">
-          <el-table-column v-if="!appStore.activeStoreId" prop="storeName" :label="t('店铺')" min-width="180" />
+        <el-table :data="dailyRows" height="100%" :row-class-name="!appStore.activeStoreId ? 'is-clickable-row' : ''" @row-click="onRowClick">
+          <el-table-column v-if="!appStore.activeStoreId" prop="storeName" :label="t('店铺')" min-width="180">
+            <template #default="{ row }">
+              <span class="store-drill">{{ row.storeName }}</span>
+            </template>
+          </el-table-column>
           <el-table-column v-else prop="date" :label="t('日期')" width="130">
             <template #default="{ row }"><span class="mono">{{ row.date }}</span></template>
           </el-table-column>
@@ -59,21 +102,36 @@
           </el-table-column>
           <el-table-column :label="t('数据状态')" min-width="140">
             <template #default="{ row }">
-              <el-tag v-if="row.coverage" :type="row.coverage.complete ? 'success' : 'warning'" size="small">
+              <el-tag v-if="row.coverage" :type="row.coverage.complete ? 'success' : 'warning'" size="small" effect="light">
                 {{ t('已同步 {savedDays} / {totalDays} 天', { savedDays: row.coverage.savedDays, totalDays: row.coverage.totalDays }) }}
               </el-tag>
-              <el-tag v-else :type="row.saved ? 'success' : 'warning'" size="small">{{ row.saved ? t('已同步') : t('未同步') }}</el-tag>
+              <el-tag v-else :type="row.saved ? 'success' : 'warning'" size="small" effect="light">{{ row.saved ? t('已同步') : t('未同步') }}</el-tag>
             </template>
           </el-table-column>
         </el-table>
       </div>
     </div>
+
+    <el-dialog v-if="session.can('sales.sync')" v-model="syncPickVisible" :title="t('选择要同步的店铺')" width="min(420px, 94vw)" destroy-on-close>
+      <el-form label-position="top">
+        <el-form-item :label="t('目标店铺')">
+          <el-select v-model="syncStorePk" :placeholder="t('请选择目标店铺')" style="width: 100%">
+            <el-option v-for="s in appStore.stores" :key="s.id" :value="String(s.id)"
+              :label="s.alias + ' (' + (s.currency || 'CNY') + ')'" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="syncPickVisible = false">{{ t('取消') }}</el-button>
+        <el-button type="primary" :loading="syncing" :disabled="!syncStorePk" @click="confirmSyncStore">{{ t('开始同步') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { locale, t } from '@/i18n'
-import { onActivated, onDeactivated, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
@@ -86,7 +144,14 @@ const appStore = useAppStore()
 const session = useSessionStore()
 const loading = ref(false)
 const syncing = ref(false)
+const syncPickVisible = ref(false)
+const syncStorePk = ref('')
 const preset = ref('30')
+const presets = [
+  { value: '7', label: '近 7 天' },
+  { value: '30', label: '近 30 天' },
+  { value: '90', label: '近 90 天' },
+]
 
 function fmtDate(d: Date) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(d)
@@ -101,6 +166,7 @@ function rangeDays(days: number): [string, string] {
 const dateRange = ref<[string, string]>(rangeDays(30))
 const summary = ref<Record<string, any>>({})
 const dailyRows = ref<any[]>([])
+const focusedDay = ref<any>()
 
 function applyPreset() {
   dateRange.value = rangeDays(Number(preset.value) || 30)
@@ -113,6 +179,56 @@ function asCny(row: any) {
   return '¥' + (row.revenue / row.exchangeRateCnyToRub).toLocaleString(locale.value, { maximumFractionDigits: 2 })
 }
 
+const kpiSummary = computed(() => {
+  if (appStore.activeStoreId) {
+    return {
+      units: summary.value.orderedUnits != null ? Number(summary.value.orderedUnits).toLocaleString(locale.value) : '—',
+      revenue: summary.value.revenue != null ? Number(summary.value.revenue).toLocaleString(locale.value) : '—',
+      cny: asCny(summary.value),
+      coverage: `${coverage.value.savedDays ?? 0} / ${coverage.value.totalDays ?? '—'}`,
+    }
+  }
+  const rows = dailyRows.value
+  const syncedStores = rows.filter((r) => r.coverage?.savedDays > 0).length
+  if (!syncedStores) return { units: '—', revenue: '—', cny: '—', coverage: `0 / ${rows.length}` }
+  const units = rows.reduce((sum, r) => sum + Number(r.orderedUnits || 0), 0)
+  const revenue = rows.reduce((sum, r) => sum + Number(r.revenue || 0), 0)
+  let cnyTotal = 0
+  let hasCny = false
+  for (const r of rows) {
+    if (r.revenue != null && r.exchangeRateCnyToRub) {
+      cnyTotal += Number(r.revenue) / Number(r.exchangeRateCnyToRub)
+      hasCny = true
+    }
+  }
+  return {
+    units: units.toLocaleString(locale.value),
+    revenue: revenue.toLocaleString(locale.value),
+    cny: hasCny ? '¥' + cnyTotal.toLocaleString(locale.value, { maximumFractionDigits: 2 }) : '—',
+    coverage: `${syncedStores} / ${rows.length}`,
+  }
+})
+
+function dayLabel(day: any) {
+  if (day.revenue == null) return `${day.date} · ${t('未同步')}`
+  return `${day.date} · ${day.orderedUnits} ${t('件')} · ₽${Number(day.revenue).toLocaleString(locale.value)}`
+}
+
+const trendBars = computed(() => {
+  if (!appStore.activeStoreId || !dailyRows.value.length) return []
+  const ordered = [...dailyRows.value].sort((a, b) => String(a.date).localeCompare(String(b.date)))
+  const max = Math.max(...ordered.map((r) => Number(r.revenue || 0)), 1)
+  return ordered.map((r) => ({
+    ...r,
+    pct: r.revenue == null ? 0 : r.revenue ? Math.max(8, Math.round((Number(r.revenue) / max) * 100)) : 4,
+  }))
+})
+
+function onRowClick(row: any) {
+  if (appStore.activeStoreId || !row?.storeKey) return
+  appStore.setActiveStore(String(row.storeKey))
+}
+
 let active = false
 let request = 0
 async function loadStats() {
@@ -122,6 +238,7 @@ async function loadStats() {
   summary.value = {}
   coverage.value = {}
   dailyRows.value = []
+  focusedDay.value = undefined
   loading.value = store !== null
   if (store === null) return
   try {
@@ -135,7 +252,10 @@ async function loadStats() {
     const data = res.data
     if (data.scope === 'all') {
       dailyRows.value = data.snapshots.map((item: any) => ({
-        ...item.snapshot, storeName: item.store.name, coverage: item.coverage,
+        ...item.snapshot,
+        storeName: item.store.name,
+        storeKey: item.store.storeId || item.store.id,
+        coverage: item.coverage,
       }))
     } else {
       summary.value = data.snapshot || {}
@@ -151,13 +271,29 @@ async function loadStats() {
 
 async function syncSales() {
   if (!appStore.activeStorePk) {
-    ElMessage.warning(t('请先在顶部选择一家已授权店铺再同步销量'))
+    if (!appStore.stores.length) {
+      ElMessage.warning(t('请先在顶部选择一家已授权店铺再同步销量'))
+      return
+    }
+    syncStorePk.value = String(appStore.stores[0].id)
+    syncPickVisible.value = true
     return
   }
+  await runSyncForStore(appStore.activeStorePk)
+}
+
+async function confirmSyncStore() {
+  if (!syncStorePk.value) return
+  const target = syncStorePk.value
+  syncPickVisible.value = false
+  await runSyncForStore(target)
+}
+
+async function runSyncForStore(storeId: string) {
   syncing.value = true
   try {
     const [dateFrom, dateTo] = dateRange.value || rangeDays(30)
-    const res = await erpApi.syncSalesStats({ storeId: appStore.activeStorePk, dateFrom, dateTo })
+    const res = await erpApi.syncSalesStats({ storeId, dateFrom, dateTo })
     if (res.code === 200) {
       ElMessage.success(t('销量同步完成'))
       loadStats()
@@ -177,8 +313,12 @@ onDeactivated(() => { active = false })
 <style scoped>
 .sales-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px;
+}
+
+.kpi-card {
+  padding: 13px 15px;
 }
 
 .kpi-lbl {
@@ -189,7 +329,102 @@ onDeactivated(() => { active = false })
 .kpi-val {
   margin-top: 6px;
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 650;
+  letter-spacing: -.02em;
   color: var(--erp-text);
+}
+
+.trend-card {
+  padding: 12px 15px;
+  flex-shrink: 0;
+}
+
+.trend-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+
+.trend-bars {
+  display: flex;
+  overflow-x: auto;
+  align-items: flex-end;
+  gap: 3px;
+  height: 54px;
+}
+
+.trend-col {
+  flex: 1;
+  min-width: 4px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.trend-bar {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--erp-blue) 75%, transparent);
+  transition: background .12s;
+}
+
+.trend-bar.is-zero {
+  background: var(--erp-border);
+}
+
+.trend-col:hover .trend-bar,
+.trend-col:focus-visible .trend-bar {
+  background: var(--erp-blue);
+}
+
+.preset-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.preset-pill {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--erp-border);
+  background: var(--erp-surface);
+  color: var(--erp-text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.preset-pill:hover {
+  background: var(--erp-hover);
+  color: var(--erp-text);
+}
+
+.preset-pill.is-active {
+  background: var(--erp-hover);
+  border-color: color-mix(in srgb, var(--erp-blue) 45%, var(--erp-border));
+  color: var(--erp-text);
+  font-weight: 550;
+}
+
+.table-title {
+  font-size: 13px;
+  color: var(--erp-text-secondary);
+}
+
+:deep(.is-clickable-row) {
+  cursor: pointer;
+}
+
+.store-drill {
+  color: var(--erp-blue);
+  font-weight: 500;
 }
 </style>

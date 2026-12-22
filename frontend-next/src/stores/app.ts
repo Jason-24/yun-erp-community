@@ -1,6 +1,7 @@
 // Modified by Yun-ERP maintainers for the local, authenticated community edition.
 import { t } from '@/i18n'
 import { defineStore } from 'pinia'
+import { ElMessageBox } from 'element-plus'
 import { erpApi } from '@/api/erp'
 
 export interface VisitedTab {
@@ -12,7 +13,8 @@ export interface VisitedTab {
 }
 
 export function tabTitle(tab: VisitedTab) {
-  return tab.name === 'ProductEditor' ? t('编辑 · {title}', { title: tab.title }) : t(tab.title)
+  if (tab.name === 'ProductCreate' && tab.title === '新建商品') return t('新建商品')
+  return (tab.name === 'ProductEditor' || tab.name === 'ProductCreate') ? t('编辑 · {title}', { title: tab.title }) : t(tab.title)
 }
 
 export interface StoreOption {
@@ -36,6 +38,7 @@ export const useAppStore = defineStore('app', {
       { path: '/home', name: 'Home', title: '工作台', affix: true },
     ] as VisitedTab[],
     cachedViews: ['Home'] as string[],
+    runningTasks: 0,
   }),
 
   getters: {
@@ -90,7 +93,7 @@ export const useAppStore = defineStore('app', {
     addTab(tab: VisitedTab) {
       const existing = this.visitedTabs.find((t) => t.path === tab.path)
       if (existing) {
-        if (tab.name !== 'ProductEditor' && tab.title) existing.title = tab.title
+        if (tab.name !== 'ProductEditor' && tab.name !== 'ProductCreate' && tab.title) existing.title = tab.title
       } else {
         this.visitedTabs.push({ ...tab })
       }
@@ -104,9 +107,25 @@ export const useAppStore = defineStore('app', {
       if (target) Object.assign(target, patch)
     },
 
-    confirmClose(paths: string[]) {
+    async confirmClose(paths: string[]) {
       const dirty = this.visitedTabs.filter((tab) => tab.dirty && paths.includes(tab.path))
-      return !dirty.length || window.confirm(t('以下商品有未保存的修改，确定放弃并关闭吗？') + '\n' + dirty.map(tabTitle).join('\n'))
+      if (!dirty.length) return true
+      try {
+        await ElMessageBox.confirm(
+          t('以下商品有未保存的修改，确定放弃并关闭吗？') + '\n' + dirty.map(tabTitle).join('\n'),
+          t('未保存的修改'),
+          { type: 'warning', confirmButtonText: t('放弃并关闭'), cancelButtonText: t('继续编辑') }
+        )
+        return true
+      } catch {
+        return false
+      }
+    },
+
+    replaceTabPath(oldPath: string, nextTab: VisitedTab) {
+      const idx = this.visitedTabs.findIndex((tab) => tab.path === oldPath)
+      if (idx >= 0) this.visitedTabs.splice(idx, 1, { ...nextTab })
+      else this.addTab(nextTab)
     },
 
     closeTab(path: string): string {

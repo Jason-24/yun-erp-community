@@ -37,6 +37,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '采集箱', group: '核心运营', permission: 'products.read' },
       },
       {
+        path: 'collect/new',
+        name: 'ProductCreate',
+        component: () => import('@/views/ProductEditorView.vue'),
+        meta: { title: '新建商品', group: '核心运营', activeMenu: '/collect', permission: 'products.write' },
+      },
+      {
         path: 'collect/edit/:id',
         name: 'ProductEditor',
         component: () => import('@/views/ProductEditorView.vue'),

@@ -83,10 +83,18 @@
     </div>
     <section v-if="systems.length" class="systems">
       <h2><el-icon><Monitor /></el-icon>{{ t('服务状态') }}</h2>
-      <div v-for="sys in systems" :key="sys.key" class="system">
-        <span>{{ t(sys.label) }}</span>
-        <strong :class="sys.status">{{ systemText(sys.text) }}</strong>
-      </div>
+      <template v-for="sys in systems" :key="sys.key">
+        <button v-if="systemTarget(sys.key)" type="button" class="system is-link"
+          @click="router.push(systemTarget(sys.key)!)">
+          <span>{{ t(sys.label) }}</span>
+          <strong :class="sys.status">{{ systemText(sys.text) }}</strong>
+          <el-icon class="sys-arrow"><ArrowRight /></el-icon>
+        </button>
+        <div v-else class="system">
+          <span>{{ t(sys.label) }}</span>
+          <strong :class="sys.status">{{ systemText(sys.text) }}</strong>
+        </div>
+      </template>
     </section>
   </section>
 </template>
@@ -127,6 +135,16 @@ const updated = computed(() => loadedAt.value?.toLocaleTimeString(locale.value, 
 function systemText(text: string) {
   const stores = text.match(/^(\d+\/\d+) 家已授权$/)
   return stores ? t('{count} 家已授权', { count: stores[1] }) : t(text)
+}
+const systemLinks: Record<string, string> = {
+  stores: '/store-manage',
+  ai: '/model-manage',
+  database: '/database-settings',
+  collector: '/collect',
+}
+function systemTarget(key: string) {
+  const to = systemLinks[key]
+  return to && session.canVisit(router.resolve(to).meta) ? to : ''
 }
 const metrics = ref<{ key:string; label:string; value:number }[]>([])
 interface WorkItem {
@@ -291,8 +309,12 @@ time { font-size:11.5px; font-variant-numeric:tabular-nums; }
 .systems { flex-wrap:wrap; padding-block:18px 6px; gap:16px; margin-top:24px; border-top:1px solid var(--erp-border); justify-content:space-between; }
 .systems h2 { font-size:13px; color:var(--erp-text-secondary); font-weight:500; }
 .systems h2 .el-icon { font-size:16px; }
-.system { font-size:12px; color:var(--erp-text-muted); gap:9px; }
+.system { font-size:12px; color:var(--erp-text-muted); gap:9px; padding:4px 8px; margin:-4px -8px; border-radius:6px; transition:background .12s, color .12s; }
+.system.is-link:hover { background:var(--erp-hover); color:var(--erp-text); }
 .system strong { font-size:12px; color:var(--erp-text-secondary); font-weight:400; gap:5px; }
+.system.is-link:hover strong { color:var(--erp-text); }
+.sys-arrow { font-size:11px; color:var(--erp-text-muted); opacity:.65; transition:transform .14s, color .14s; }
+.system.is-link:hover .sys-arrow { color:var(--erp-blue); opacity:1; transform:translateX(2px); }
 .system strong::before { content:''; width:6px; height:6px; background:var(--erp-yellow); border-radius:50%; }
 .system strong.ok::before { background:var(--erp-green); }
 .system strong.error::before { background:var(--erp-red); }

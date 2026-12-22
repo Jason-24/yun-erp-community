@@ -7,13 +7,21 @@
         <strong style="font-size: 14px; display: block; margin-bottom: 12px">{{ t('AI 文案生成（Ozon 俄语 / 多语言）') }}</strong>
         <el-form label-position="top" size="small" :disabled="generating">
           <el-form-item :label="t('生成类型')">
-            <el-radio-group v-model="genType">
-              <el-radio-button value="title">{{ t('商品标题') }}</el-radio-button>
-              <el-radio-button value="description">{{ t('商品描述') }}</el-radio-button>
-              <el-radio-button value="keywords">{{ t('搜索关键词') }}</el-radio-button>
-              <el-radio-button value="translate">{{ t('文本翻译') }}</el-radio-button>
-              <el-radio-button value="custom">{{ t('自定义') }}</el-radio-button>
-            </el-radio-group>
+            <div class="type-pills" role="radiogroup" :aria-label="t('生成类型')">
+              <button
+                v-for="item in genTypes"
+                :key="item.value"
+                type="button"
+                role="radio"
+                class="type-pill"
+                :class="{ 'is-active': genType === item.value }"
+                :aria-checked="genType === item.value"
+                :disabled="generating"
+                @click="genType = item.value"
+              >
+                {{ t(item.label) }}
+              </button>
+            </div>
           </el-form-item>
 
           <el-form-item :label="t('目标语言')">
@@ -71,6 +79,13 @@ import { erpApi } from '@/api/erp'
 
 defineOptions({ name: 'AiWrite' })
 
+const genTypes = [
+  { value: 'title', label: '商品标题' },
+  { value: 'description', label: '商品描述' },
+  { value: 'keywords', label: '搜索关键词' },
+  { value: 'translate', label: '文本翻译' },
+  { value: 'custom', label: '自定义' },
+]
 const genType = ref('title')
 const language = ref('ru')
 const instruction = ref('')
@@ -114,6 +129,37 @@ async function copyResult() {
 </script>
 
 <style scoped>
+.type-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.type-pill {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--erp-border);
+  background: var(--erp-surface);
+  color: var(--erp-text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background .12s, border-color .12s, color .12s;
+}
+.type-pill:hover:not(:disabled) {
+  background: var(--erp-hover);
+  color: var(--erp-text);
+}
+.type-pill.is-active {
+  background: var(--erp-blue);
+  border-color: var(--erp-blue);
+  color: #fff;
+  font-weight: 500;
+}
+.type-pill:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
 .note { font-size:12px; color:var(--erp-text-muted); margin:8px 0 0; line-height:1.6; }
 .ai-grid > div { min-width:0; }
 .ai-grid {

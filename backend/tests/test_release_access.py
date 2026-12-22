@@ -121,11 +121,18 @@ class AccessPolicyTests(unittest.TestCase):
             self.assertEqual(403, viewer.post(path, json={}).status_code, path)
         self.assertEqual(403, viewer.get('/api/categories?refresh=1').status_code)
         self.assertEqual(403, viewer.get('/api/online-products/1/warehouse-stocks').status_code)
-        product = operator.post('/api/products/collect', json={'platform': 'manual', 'title': '测试商品'})
+        product = operator.post('/api/products/collect', json={
+            'platform': 'manual', 'title': '测试商品', 'note': '首次暂存',
+            'skus': [{'skuCode': 'manual-1', 'price': 123, 'stock': 0, 'manual': True}],
+        })
         self.assertEqual(200, product.status_code)
         path = '/api/products/' + str(product.json['data']['id'])
         with patch('routes.product_routes.Product.update') as update:
-            self.assertEqual(200, viewer.get(path).status_code)
+            saved = viewer.get(path)
+            self.assertEqual(200, saved.status_code)
+            self.assertEqual('首次暂存', saved.json['data']['note'])
+            self.assertEqual(0, saved.json['data']['skus'][0]['stock'])
+            self.assertEqual(123, saved.json['data']['skus'][0]['price'])
             update.assert_not_called()
         self.assertEqual(403, viewer.put(path, json={'note': 'x'}).status_code)
         self.assertEqual(403, viewer.delete(path).status_code)

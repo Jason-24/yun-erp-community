@@ -1,22 +1,21 @@
 <template>
   <div class="erp-page">
-    <div class="erp-card erp-card--table">
-      <div class="erp-toolbar">
-        <div class="erp-toolbar-left">
-          <strong style="font-size: 14px">{{ t('Ozon 店铺仓库') }}</strong>
-          <span style="font-size: 12px; color: var(--erp-text-muted)"> {{ t('当前店铺：') }}{{ appStore.activeStore?.alias || t('全部店铺') }}
-          </span>
-        </div>
-        <div class="erp-toolbar-right">
-          <el-button :icon="Refresh" @click="loadWarehouses">{{ t('刷新') }}</el-button>
-          <el-button v-if="session.can('warehouses.sync')" type="primary" :loading="syncing" @click="syncFromOzon">
-            {{ t('从 Ozon 同步仓库') }}
-          </el-button>
-        </div>
+    <header class="erp-heading">
+      <div class="wh-title">
+        <h1>{{ t('Ozon 店铺仓库') }}</h1>
+        <span class="wh-sub">{{ t('当前店铺：') }}{{ appStore.activeStore?.alias || t('全部店铺') }}</span>
       </div>
+      <div class="erp-heading-actions">
+        <el-button :icon="Refresh" :loading="loading" @click="loadWarehouses">{{ t('刷新') }}</el-button>
+        <el-button v-if="session.can('warehouses.sync')" type="primary" :loading="syncing" @click="syncFromOzon">
+          {{ t('从 Ozon 同步仓库') }}
+        </el-button>
+      </div>
+    </header>
 
+    <div class="erp-card erp-card--table">
       <div class="erp-table-wrap" v-loading="loading">
-        <el-table :data="rows" border stripe height="100%">
+        <el-table :data="rows" height="100%" :empty-text="t('暂无仓库记录，可点击右上角从 Ozon 同步')">
           <el-table-column prop="warehouse_id" :label="t('仓库 ID')" width="160">
             <template #default="{ row }">
               <span class="mono">{{ row.warehouseId || row.warehouse_id || row.id }}</span>

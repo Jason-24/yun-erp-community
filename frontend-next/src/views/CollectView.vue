@@ -37,23 +37,44 @@
 
       <div class="erp-table-wrap" v-loading="loading">
         <div v-if="compactList" class="mobile-products" :class="{ 'without-photos': !appStore.productPhotos }">
-          <button v-for="row in rows" :key="row.id" class="mobile-product" @click="openEditor(row)">
-            <ProductThumb v-if="appStore.productPhotos" :src="row.images?.[0]" />
-            <span class="stack">
-              <strong class="erp-prod-title">{{ row.title || t('未命名商品') }}</strong>
-              <small>{{ row.sku || row.category || t('未设置类目') }}</small>
-            </span>
-            <span class="stack mobile-price">
-              <strong>{{ priceOf(row) }}</strong>
-              <span class="state" :class="statusTagType(row.publishStatus || row.status)">{{ statusLabel(row.publishStatus || row.status) }}</span>
-            </span>
-          </button>
-          <p v-if="!loading && !rows.length">{{ t('没有符合条件的商品') }}</p>
+          <div v-for="row in rows" :key="row.id" class="mobile-product-item">
+            <button type="button" class="mobile-product" @click="openEditor(row)">
+              <ProductThumb v-if="appStore.productPhotos" :src="row.images?.[0]" />
+              <span class="stack">
+                <strong class="erp-prod-title">{{ row.title || t('未命名商品') }}</strong>
+                <small>{{ row.sku || row.category || t('未设置类目') }}</small>
+              </span>
+              <span class="stack mobile-price">
+                <strong>{{ priceOf(row) }}</strong>
+                <span class="state" :class="statusTagType(row.publishStatus || row.status)">{{ statusLabel(row.publishStatus || row.status) }}</span>
+              </span>
+            </button>
+            <div v-if="canPublish || canDelete" class="mobile-product-ops">
+              <el-button v-if="canPublish" link size="small" type="primary" @click="openPublishDialog([row.id])">{{ t('上架') }}</el-button>
+              <el-popconfirm v-if="canDelete" :title="t('确定删除该采集商品？')" @confirm="handleDelete(row.id)">
+                <template #reference><el-button link size="small" class="remove">{{ t('删除') }}</el-button></template>
+              </el-popconfirm>
+            </div>
+          </div>
+          <div v-if="!loading && !rows.length" class="empty-guide">
+            <p>{{ query.keyword || activeFilter ? t('没有符合条件的商品') : t('暂无采集商品') }}</p>
+            <div class="empty-guide-actions">
+              <el-button v-if="query.keyword || activeFilter" size="small" @click="resetFilters">{{ t('清空筛选') }}</el-button>
+              <el-button v-else-if="!readOnly" type="primary" size="small" :icon="Plus" @click="createManualProduct">{{ t('新建商品') }}</el-button>
+            </div>
+          </div>
         </div>
         <el-table v-else :data="rows" height="100%" row-key="id" @selection-change="onSelectionChange">
           <template #empty>
-            <p v-if="query.keyword || activeFilter">{{ t('没有符合条件的商品') }} <el-button link type="primary" @click="resetFilters">{{ t('清空筛选') }}</el-button></p>
-            <p v-else>{{ t('暂无采集商品') }}</p>
+            <div class="empty-guide">
+              <p v-if="query.keyword || activeFilter">{{ t('没有符合条件的商品') }}</p>
+              <p v-else>{{ t('暂无采集商品') }}</p>
+              <small v-if="!query.keyword && !activeFilter && !readOnly">{{ t('可通过浏览器扩展一键采集货源，或直接手动新建商品。') }}</small>
+              <div class="empty-guide-actions">
+                <el-button v-if="query.keyword || activeFilter" size="small" @click="resetFilters">{{ t('清空筛选') }}</el-button>
+                <el-button v-else-if="!readOnly" type="primary" size="small" :icon="Plus" @click="createManualProduct">{{ t('新建商品') }}</el-button>
+              </div>
+            </div>
           </template>
           <el-table-column v-if="canPublish || canDelete" type="selection" width="44" align="center" :fixed="wide" />
           <el-table-column :label="t('商品信息')" min-width="285" :fixed="wide">
@@ -325,14 +346,8 @@ function openEditor(row: any) {
   else router.push('/collect/edit/' + encodeURIComponent(row.id))
 }
 
-async function createManualProduct() {
-  const res = await erpApi.collectProduct({ title: '新建商品', platform: 'manual', storeId: appStore.activeStore?.store_id })
-  if (res.code === 200 && res.data?.id) {
-    ElMessage.success(t('新建成功，已打开独立编辑页'))
-    router.push(`/collect/edit/${res.data.id}`)
-  } else {
-    ElMessage.error(res.msg || t('创建失败'))
-  }
+function createManualProduct() {
+  router.push('/collect/new')
 }
 
 async function saveInlineNote(row: any) {
@@ -388,12 +403,18 @@ function openPublishDialog(ids: string[]) {
 .without-photos .mobile-product { grid-template-columns:minmax(0,1fr) auto; }
 .is-compact .mobile-product { padding-block:6px; --thumb-size:32px; }
 .mobile-products { height:100%; overflow:auto; text-align:center; }
+.mobile-product-item { border-bottom:1px solid var(--erp-border-light); }
 .mobile-product {
-  width:100%; border:0; padding:13px 12px; border-bottom:1px solid var(--erp-border-light);
+  width:100%; border:0; padding:12px 12px 10px;
   background:none; color:var(--erp-text); cursor:pointer; display:grid; align-items:center;
   grid-template-columns:auto minmax(0,1fr) auto; gap:10px; text-align:left;
 }
 .mobile-product:active { background:var(--erp-surface-subtle); }
+.mobile-product-ops { display:flex; justify-content:flex-end; gap:12px; padding:0 12px 10px; }
+.empty-guide { display:flex; flex-direction:column; align-items:center; gap:8px; padding:28px 16px; color:var(--erp-text-muted); }
+.empty-guide p { margin:0; font-size:13.5px; color:var(--erp-text-secondary); }
+.empty-guide small { font-size:12px; color:var(--erp-text-muted); }
+.empty-guide-actions { display:flex; gap:8px; margin-top:4px; }
 .mobile-product .stack strong { font-size:13px; }
 .mobile-price { justify-items:end; }
 .erp-prod-title, .inline-note { background:none; border:0; padding:0; text-align:left; }

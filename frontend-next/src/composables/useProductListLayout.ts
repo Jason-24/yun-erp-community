@@ -17,5 +17,5 @@ export function useProductListLayout() {
     desktop.removeEventListener('change', onResize)
     phone.removeEventListener('change', onResize)
   })
-  return { session, wide, compactList: computed(() => session.readOnly && mobile.value) }
+  return { session, wide, compactList: computed(() => mobile.value) }
 }

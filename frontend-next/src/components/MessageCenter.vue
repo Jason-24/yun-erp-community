@@ -76,7 +76,10 @@ async function load(countOnly=false){
   if(id!==version) return
   loading.value=false
   if(res.code!==200) { if(!countOnly) error.value=res.msg; return }
-  if(!notices) unread.value=res.data.unread
+  if(!notices) {
+    unread.value=res.data.unread
+    if (res.data.runningTasks != null) app.runningTasks = Number(res.data.runningTasks || 0)
+  }
   if(countOnly) return
   error.value=''
   total.value=res.data.total
@@ -116,7 +119,7 @@ function refresh(){
   if(!document.hidden && !loading.value && !busy.value && (!visible.value || view.value!=='notices')) void load(!visible.value)
 }
 watch(()=>app.activeStorePk,()=>{
-  version++;rows.value=[];unread.value=0;page.value=1;loading.value=false
+  version++;rows.value=[];unread.value=0;app.runningTasks=0;page.value=1;loading.value=false
   if (visible.value) reset()
   else void load(true)
 })

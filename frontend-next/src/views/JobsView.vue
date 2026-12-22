@@ -1,23 +1,21 @@
 <template>
   <div class="erp-page">
-    <div class="erp-card erp-card--table">
-      <div class="erp-toolbar">
-        <div class="erp-toolbar-left">
-          <strong style="font-size: 14px">{{ t('后台定时任务') }}</strong>
-          <span style="font-size: 12px; color: var(--erp-text-muted)">
-            {{ t('支持启停、修改 Cron 计划、立即执行、查看与清空历史日志') }}
-          </span>
-        </div>
-        <div class="erp-toolbar-right">
-          <el-button v-if="deletedJobs.length" size="small" type="warning" plain @click="restoreAllJobs">
-            {{ t('恢复已删任务 ({count})', { count: deletedJobs.length }) }}
-          </el-button>
-          <el-button :icon="Refresh" @click="loadJobs">{{ t('刷新') }}</el-button>
-        </div>
+    <header class="erp-heading">
+      <div class="jobs-title">
+        <h1>{{ t('后台定时任务') }}</h1>
+        <span class="jobs-sub">{{ t('支持启停、修改 Cron 计划、立即执行、查看与清空历史日志') }}</span>
       </div>
+      <div class="erp-heading-actions">
+        <el-button v-if="deletedJobs.length" type="warning" plain @click="restoreAllJobs">
+          {{ t('恢复已删任务 ({count})', { count: deletedJobs.length }) }}
+        </el-button>
+        <el-button :icon="Refresh" :loading="loading" @click="loadJobs">{{ t('刷新') }}</el-button>
+      </div>
+    </header>
 
+    <div class="erp-card erp-card--table">
       <div class="erp-table-wrap" v-loading="loading">
-        <el-table :data="jobs" border stripe height="100%" row-key="job_id">
+        <el-table :data="jobs" height="100%" row-key="job_id">
           <el-table-column :label="t('任务名称')" min-width="240">
             <template #default="{ row }">
               <div>
@@ -84,7 +82,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('操作')" width="215" fixed="right" align="center">
+          <el-table-column :label="t('操作')" width="215" :fixed="wide ? 'right' : false" align="center">
             <template #default="{ row }">
               <el-button
                 v-if="row.executing"
@@ -122,7 +120,7 @@
     </div>
 
     <!-- Edit Cron Schedule Dialog -->
-    <el-dialog v-model="scheduleVisible" :title="t('修改执行计划 · {name}', { name: t(scheduleJob?.name) || '' })" width="440px">
+    <el-dialog v-model="scheduleVisible" :title="t('修改执行计划 · {name}', { name: t(scheduleJob?.name) || '' })" width="min(440px, 94vw)">
       <el-form label-width="92px">
         <el-form-item :label="t('快捷预设')">
           <el-select v-model="scheduleCron" :placeholder="t('选择常用周期')" style="width: 100%">
@@ -144,7 +142,7 @@
     </el-dialog>
 
     <!-- Execution Logs Drawer -->
-    <el-drawer v-model="logsVisible" :title="t('执行日志 · {name}', { name: t(activeJob?.name) || '' })" size="620px">
+    <el-drawer v-model="logsVisible" :title="t('执行日志 · {name}', { name: t(activeJob?.name) || '' })" size="min(620px, 96vw)">
       <div style="margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center">
         <span style="font-size: 12px; color: var(--erp-text-muted)">
           {{ t('默认自动保留最近 30 天 / 单任务 200 条记录') }}
@@ -158,7 +156,7 @@
           </el-popconfirm>
         </div>
       </div>
-      <el-table :data="logs" border size="small" v-loading="logsLoading">
+      <el-table :data="logs" size="small" v-loading="logsLoading">
         <el-table-column :label="t('时间')" width="128">
           <template #default="{ row }">
             <span class="mono">{{ formatTime(row.started_at) }}</span>
@@ -192,8 +190,11 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
+import { useProductListLayout } from '@/composables/useProductListLayout'
 
 defineOptions({ name: 'Jobs' })
+
+const { wide } = useProductListLayout()
 
 const loading = ref(false)
 const jobs = ref<any[]>([])

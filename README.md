@@ -1,7 +1,7 @@
 <!-- Modified by Yun-ERP maintainers for the local, authenticated community edition. -->
 # Yun-ERP 社区版
 
-**简体中文** · [English](README.en.md) · [Русский](README.ru.md)　｜　[下载 0.1.1](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.1.1) · [更新记录](CHANGELOG.md) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
+**简体中文** · [English](README.en.md) · [Русский](README.ru.md)　｜　[下载 0.1.2](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.1.2) · [更新记录](CHANGELOG.md) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
 Yun-ERP 是一款面向 **Ozon 跨境卖家** 的开源 ERP，在本机运行，通过浏览器使用。你可以采集商品，按人民币成本测算卢布售价，批量编辑 SKU，再按店铺上架、跟进审核、调整库存和查看销售统计。
 
@@ -20,13 +20,15 @@ Yun-ERP 是一款面向 **Ozon 跨境卖家** 的开源 ERP，在本机运行，
 
 两个环境分别保存账号和数据。首次打开时为本机 `admin` 设置至少 8 个字符的独立密码，请勿复用店铺密码。服务重启后需重新登录。
 
-**0.1.1 新增三语界面和 AI 草稿预览。** 在登录页或工作台右上角点击地球图标，可随时切换简体中文、English 和 Русский。默认使用简体中文，当前浏览器会按站点记住选择。切换时会保留打开的页签和未保存的草稿。商品内容、店铺名称、AI 文案目标语言保持原样，平台反馈和部分服务端消息可能仍显示原文。
+**0.1.2 支持先编辑、后保存。** 在采集箱点击「新建商品」，首次保存时才会创建记录。销售统计新增每日趋势，修改成本或重量可自动重新测算利润。
+
+**切换界面语言。** 在登录页或工作台右上角点击地球图标，可随时切换简体中文、English 和 Русский。默认使用简体中文，当前浏览器会按站点记住选择。切换时会保留打开的页签和未保存的草稿。商品内容、店铺名称、AI 文案目标语言保持原样，平台反馈和部分服务端消息可能仍显示原文。
 
 > 仅在可信的本机使用。不要向公网或局域网开放工作台、上传目录或 API。连接真实店铺前请阅读[安全说明](SECURITY.md)。
 
 ### Windows 便携包
 
-1. 下载 [Windows x64 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-0.1.1-Windows-x64.zip) 和 [SHA-256 校验文件](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-0.1.1-Windows-x64.zip.sha256)，放在同一目录，按[校验指南](docs/upgrade.md#校验-windows-便携包)核对。
+1. 下载 [Windows x64 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.2/YunERP-0.1.2-Windows-x64.zip) 和 [SHA-256 校验文件](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.2/YunERP-0.1.2-Windows-x64.zip.sha256)，放在同一目录，按[校验指南](docs/upgrade.md#校验-windows-便携包)核对。
 2. 完整解压到新目录，保留 `_internal`。包内已含采集扩展，无需另装 Python 或 Node.js。
 3. 双击 `Start-Demo.cmd` 体验演示，或双击 `Start-ERP.cmd` 打开正式工作台。使用期间保留终端窗口，按 `Ctrl+C` 停止。
 
@@ -95,7 +97,7 @@ docker compose up --build -d erp
 
 ## 加载采集扩展（可选）
 
-1. 在 `chrome://extensions/` 或 `edge://extensions/` 打开开发者模式，选择「加载已解压的扩展程序」。选择源码或便携包中的 `extension/` 目录。也可下载[独立扩展 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-Extension-0.1.1.zip) 和[校验文件](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-Extension-0.1.1.zip.sha256)，核对后解压，选择包含 `manifest.json` 的目录。
+1. 在 `chrome://extensions/` 或 `edge://extensions/` 打开开发者模式，选择「加载已解压的扩展程序」。选择源码或便携包中的 `extension/` 目录。也可下载[独立扩展 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.2/YunERP-Extension-0.1.2.zip) 和[校验文件](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.2/YunERP-Extension-0.1.2.zip.sha256)，核对后解压，选择包含 `manifest.json` 的目录。
 2. 正式工作台的管理员在顶栏点击「扩展配对 → 生成新配对码」。在扩展选项中填写本机地址（默认 `http://localhost:5000`）和配对码，点击「测试连接」和「保存设置」。
 3. 刷新有权采集的商品页，在侧栏采集或测算价格。支持的站点和访问权限见 [manifest.json](extension/manifest.json)。
 

@@ -1,70 +1,113 @@
 <template>
-  <section class="erp-page erp-page--scroll">
-    <div v-if="finance" class="kpis">
-      <div v-for="(value, title) in metrics" :key="title" class="erp-card"><small>{{ t(title) }}</small><strong>{{ value }}</strong></div>
-    </div>
-    <div class="erp-card">
-      <div class="controls">
-        <strong>{{ finance ? t('按包裹核对利润') : t('订单管理') }}</strong>
-        <el-input v-model="keyword" clearable :placeholder="t('单号 / 货号 / 商品 / 备注')" style="width:220px" @keyup.enter="search" @clear="search" />
-        <el-select v-model="status" clearable :placeholder="t('订单状态')" style="width:135px" @change="search">
-          <el-option v-for="(label,key) in labels" :key="key" :value="key" :label="t(label)" />
-        </el-select>
-        <el-date-picker v-model="range" type="daterange" value-format="YYYY-MM-DD" :start-placeholder="t('下单日期起')" :end-placeholder="t('下单日期止')" style="max-width:255px" @change="search" />
-        <el-button @click="search">{{ t('查询本地') }}</el-button>
+  <section class="erp-page erp-page--scroll workspace-page">
+    <header class="erp-heading">
+      <div class="ws-title">
+        <h1>{{ finance ? t('按包裹核对利润') : t('订单管理') }}</h1>
+        <el-tag v-if="actionable || settledOn" size="small" closable @close="clearFocus">
+          {{ actionable ? t('仅待处理订单') : t('末笔入账日（北京） ') + settledOn }}
+        </el-tag>
+      </div>
+      <div class="erp-heading-actions">
         <el-button v-if="finance" @click="showReport">{{ t('SKU 盈亏') }}</el-button>
         <OrderAutoSync v-if="!finance && session.canManage" />
         <el-button @click="$router.push('/tasks')">{{ t('任务进度') }}</el-button>
         <el-button v-if="canSync" type="primary" :loading="syncing" @click="openSync">{{ finance ? t('同步结算流水') : t('同步订单') }}</el-button>
       </div>
-      <el-tag v-if="actionable || settledOn" closable @close="clearFocus">{{ actionable?t('仅待处理订单'):t('末笔入账日（北京） ')+settledOn }}</el-tag>
-      <p v-if="finance" class="hint">{{ t('按下单日期筛选，汇总该包裹已同步的全部流水。仅计入手动核对过的成本与汇率。当前店铺范围内另有 {unmatched} 笔未匹配流水，未计入利润。', { unmatched: data.unmatched || 0 }) }}</p>
-      <p v-else class="hint">{{ t('按包裹展示 FBS、rFBS 和 FBO 订单。展开查看商品与物流。发货和取消请在 Ozon 后台办理。') }}</p>
-      <details v-if="finance && data.shops?.length > 1">
+    </header>
+
+    <div v-if="finance" class="kpis">
+      <div v-for="(value, title) in metrics" :key="title" class="erp-card kpi-card">
+        <small>{{ t(title) }}</small>
+        <strong :class="{ loss: title === '亏损包裹' && Number(value) > 0 || (title === '已核对利润 (CNY)' && Number(value) < 0), gain: title === '已核对利润 (CNY)' && Number(value) > 0 }">{{ value }}</strong>
+      </div>
+    </div>
+
+    <div class="erp-card ws-card">
+      <div class="erp-toolbar ws-toolbar">
+        <div class="erp-toolbar-left">
+          <el-input v-model="keyword" clearable :placeholder="t('单号 / 货号 / 商品 / 备注')" style="width:230px" @keyup.enter="search" @clear="search" />
+          <el-select v-model="status" clearable :placeholder="t('订单状态')" style="width:140px" @change="search">
+            <el-option v-for="(label,key) in labels" :key="key" :value="key" :label="t(label)" />
+          </el-select>
+          <el-date-picker v-model="range" type="daterange" value-format="YYYY-MM-DD" :start-placeholder="t('下单日期起')" :end-placeholder="t('下单日期止')" style="max-width:255px" @change="search" />
+          <el-button @click="search">{{ t('查询本地') }}</el-button>
+        </div>
+      </div>
+
+      <p v-if="finance" class="ws-hint">{{ t('按下单日期筛选，汇总该包裹已同步的全部流水。仅计入手动核对过的成本与汇率。当前店铺范围内另有 {unmatched} 笔未匹配流水，未计入利润。', { unmatched: data.unmatched || 0 }) }}</p>
+      <p v-else class="ws-hint">{{ t('按包裹展示 FBS、rFBS 和 FBO 订单。展开查看商品与物流。发货和取消请在 Ozon 后台办理。') }}</p>
+
+      <details v-if="finance && data.shops?.length > 1" class="collapse-box">
         <summary>{{ t('按店铺查看利润') }}</summary>
-        <el-table :data="data.shops">
-          <el-table-column prop="name" :label="t('店铺')" />
-          <el-table-column prop="total" :label="t('包裹')" />
-          <el-table-column prop="confirmed" :label="t('已核对')" />
-          <el-table-column prop="loss" :label="t('亏损')" />
-          <el-table-column :label="t('利润 (CNY)')"><template #default="{row}">{{ row.profit ?? '—' }}</template></el-table-column>
-        </el-table>
+        <div class="collapse-body">
+          <el-table :data="data.shops" size="small">
+            <el-table-column prop="name" :label="t('店铺')" />
+            <el-table-column prop="total" :label="t('包裹')" align="right" />
+            <el-table-column prop="confirmed" :label="t('已核对')" align="right" />
+            <el-table-column prop="loss" :label="t('亏损')" align="right" />
+            <el-table-column :label="t('利润 (CNY)')" align="right"><template #default="{row}"><strong class="mono" :class="{ loss: Number(row.profit) < 0 }">{{ row.profit ?? '—' }}</strong></template></el-table-column>
+          </el-table>
+        </div>
       </details>
-      <details v-if="finance && data.unmatched">
+
+      <details v-if="finance && data.unmatched" class="collapse-box">
         <summary>{{ t('查看最近 {count} 笔未匹配流水', { count: data.exceptions.length }) }}</summary>
-        <el-table :data="data.exceptions" max-height="275">
-          <el-table-column prop="alias" :label="t('店铺')" />
-          <el-table-column prop="occurred" :label="t('发生时间')" min-width="160" />
-          <el-table-column prop="operation" :label="t('流水号')" />
-          <el-table-column prop="posting" :label="t('包裹号')" />
-          <el-table-column prop="name" :label="t('类型')" />
-          <el-table-column :label="t('金额')"><template #default="{row}">{{ row.amount }} {{ row.currency }}</template></el-table-column>
-        </el-table>
+        <div class="collapse-body">
+          <el-table :data="data.exceptions" max-height="275" size="small">
+            <el-table-column prop="alias" :label="t('店铺')" />
+            <el-table-column prop="occurred" :label="t('发生时间')" min-width="160" />
+            <el-table-column prop="operation" :label="t('流水号')" />
+            <el-table-column prop="posting" :label="t('包裹号')" />
+            <el-table-column prop="name" :label="t('类型')" />
+            <el-table-column :label="t('金额')" align="right"><template #default="{row}"><span class="mono">{{ row.amount }} {{ row.currency }}</span></template></el-table-column>
+          </el-table>
+        </div>
       </details>
-      <el-alert v-if="error" type="error" :title="error" :closable="false" />
+
+      <el-alert v-if="error" type="error" :title="error" :closable="false" style="margin: 0 14px 10px" />
       <el-table v-loading="loading" :data="data.list || []" :empty-text="t('暂无匹配的包裹，请选择店铺同步或调整筛选')">
         <el-table-column type="expand">
           <template #default="{row}">
-            <div class="detail">
+            <div class="expand-panel">
               <template v-if="finance">
-                <el-button v-if="row.profit!=null && row.lines.length>1 && session.can('finance.write')" size="small"
-                  :disabled="!row.lines.every((p:any)=>p.key)" @click="openActuals(row)">{{ t('逐项核对') }}</el-button>
-                <el-table v-if="row.items.length" :data="row.items" size="small">
-                  <el-table-column prop="code" :label="t('货号')" /><el-table-column prop="quantity" :label="t('件数')" />
-                  <el-table-column prop="basis" :formatter="row => t(row.basis)" :label="t('核算方式')" /><el-table-column prop="received" :label="t('净额 (¥)')" />
-                  <el-table-column prop="expense" :label="t('成本 (¥)')" /><el-table-column prop="profit" :label="t('利润 (¥)')" />
+                <div v-if="row.expense || (row.profit != null && row.lines.length > 1 && session.can('finance.write'))" class="expand-head">
+                  <div v-if="row.expense" class="expand-meta">
+                    <span>{{ t('折合人民币 ¥{received}　额外成本 ¥{expense}　换算率 {rate}', { received: row.received, expense: row.expense, rate: row.costs.rate }) }}</span>
+                  </div>
+                  <el-button v-if="row.profit!=null && row.lines.length>1 && session.can('finance.write')" size="small"
+                    :disabled="!row.lines.every((p:any)=>p.key)" @click="openActuals(row)">{{ t('逐项核对') }}</el-button>
+                </div>
+                <el-table v-if="row.items.length" :data="row.items" size="small" border style="margin-bottom: 10px">
+                  <el-table-column prop="code" :label="t('货号')" /><el-table-column prop="quantity" :label="t('件数')" align="right" />
+                  <el-table-column prop="basis" :formatter="row => t(row.basis)" :label="t('核算方式')" /><el-table-column prop="received" :label="t('净额 (¥)')" align="right" />
+                  <el-table-column prop="expense" :label="t('成本 (¥)')" align="right" /><el-table-column prop="profit" :label="t('利润 (¥)')" align="right" />
                 </el-table>
-                <p v-for="line in row.lines" :key="line.key">
-                  {{ line.name }} · {{ line.code }} × {{ line.quantity ?? t('未知') }}
-                  <span v-if="row.costs.units?.[line.key]">　{{ t('核对时档案单价（采购 / 物流）¥{value} / ¥{value2}', { value: row.costs.units[line.key].purchase, value2: row.costs.units[line.key].freight }) }}</span>
-                </p>
-                <p v-for="t in row.ledger" :key="t.operation">{{ t.occurred }}　{{ t.name }}　{{ t.amount }} {{ t.currency }}　#{{ t.operation }}</p>
-                <p v-if="!row.ledger.length">{{ t('没有匹配流水。结算日可能晚于下单日期，请检查同步区间。') }}</p>
-                <p v-if="row.expense">{{ t('折合人民币 ¥{received}　额外成本 ¥{expense}　换算率 {rate}', { received: row.received, expense: row.expense, rate: row.costs.rate }) }}</p>
+                <div v-if="row.lines.length" class="expand-list">
+                  <div v-for="line in row.lines" :key="line.key" class="expand-row">
+                    <span><strong>{{ line.name }}</strong> · <span class="mono">{{ line.code }}</span> × {{ line.quantity ?? t('未知') }}</span>
+                    <small v-if="row.costs.units?.[line.key]">{{ t('核对时档案单价（采购 / 物流）¥{value} / ¥{value2}', { value: row.costs.units[line.key].purchase, value2: row.costs.units[line.key].freight }) }}</small>
+                  </div>
+                </div>
+                <div v-if="row.ledger.length" class="expand-list is-ledger">
+                  <div v-for="item in row.ledger" :key="item.operation" class="expand-row">
+                    <span class="mono muted">{{ item.occurred }}</span>
+                    <span>{{ item.name }}</span>
+                    <span class="mono">#{{ item.operation }}</span>
+                    <strong class="mono">{{ item.amount }} {{ item.currency }}</strong>
+                  </div>
+                </div>
+                <p v-else class="hint">{{ t('没有匹配流水。结算日可能晚于下单日期，请检查同步区间。') }}</p>
               </template>
               <template v-else>
-                <p v-for="p in row.products" :key="p.sku">{{ p.offer_id }}　{{ p.name }}　× {{ p.quantity }}　{{ p.price }} {{ p.currency_code }}</p>
-                <p>{{ t('物流单号 {tracking}　发货期限 {value2}　同步于 {value3}', { tracking: row.tracking || '—', value2: displayTime(row.deadline) || '—', value3: displayTime(row.synced) }) }}</p>
+                <div class="expand-list">
+                  <div v-for="p in row.products" :key="p.sku" class="expand-row">
+                    <span><span class="mono muted">{{ p.offer_id }}</span> · <strong>{{ p.name }}</strong></span>
+                    <span class="mono">× {{ p.quantity }} · {{ p.price }} {{ p.currency_code }}</span>
+                  </div>
+                </div>
+                <div class="expand-meta">
+                  <span>{{ t('物流单号 {tracking}　发货期限 {value2}　同步于 {value3}', { tracking: row.tracking || '—', value2: displayTime(row.deadline) || '—', value3: displayTime(row.synced) }) }}</span>
+                </div>
               </template>
             </div>
           </template>
@@ -91,7 +134,10 @@
           <el-table-column v-if="session.can('orders.write')" width="80"><template #default="{row}"><el-button link type="primary" @click="edit(row)">{{ t('备注') }}</el-button></template></el-table-column>
         </template>
       </el-table>
-      <el-pagination v-model:current-page="page" :total="data.total || 0" :page-size="30" layout="total,prev,pager,next" @current-change="load" />
+      <div class="erp-pagination">
+        <span class="hint">{{ t('共 {total} 个包裹', { total: data.total || 0 }) }}</span>
+        <el-pagination v-model:current-page="page" :total="data.total || 0" :page-size="30" layout="prev,pager,next" background @current-change="load" />
+      </div>
     </div>
     <el-dialog v-model="reportOpen" :title="t('SKU 盈亏 · 人民币')" width="min(970px,95vw)">
       <p class="hint">{{ t('仅汇总当前筛选的已核对包裹，亏损优先。单品直接归集，多品按货值分摊，货值不可比时按数量分摊。与档案一致的采购、物流成本按实际件数归属。含分摊的结果为估算。') }}</p>
@@ -136,14 +182,19 @@
     </el-dialog>
     <el-dialog v-model="syncDialog" :title="finance ? t('同步结算流水') : t('同步订单')" width="min(475px,95vw)">
       <el-form label-position="top">
-        <el-form-item :label="t('目标店铺')">{{ app.activeStore?.alias }}</el-form-item>
+        <el-form-item :label="t('目标店铺')">
+          <span v-if="app.activeStore">{{ app.activeStore.alias }}</span>
+          <el-select v-else v-model="syncStoreId" :placeholder="t('请选择目标店铺')" style="width:100%">
+            <el-option v-for="s in app.stores" :key="s.id" :value="String(s.id)" :label="s.alias + ' (' + (s.currency || 'CNY') + ')'" />
+          </el-select>
+        </el-form-item>
         <el-form-item :label="t('同步区间（UTC，最多 31 天）')"><el-date-picker v-model="period" type="daterange" value-format="YYYY-MM-DD" :clearable="false" /></el-form-item>
         <el-form-item v-if="finance" :label="t('请按账单确认流水原币，未标币种的流水将采用此值')">
           <el-select v-model="currency"><el-option v-for="code in ['RUB','CNY','USD','EUR','KZT','BYN']" :key="code" :value="code" /></el-select>
         </el-form-item>
         <el-radio-group v-else v-model="scheme"><el-radio value="FBS">FBS / rFBS</el-radio><el-radio value="FBO">FBO</el-radio></el-radio-group>
       </el-form>
-      <template #footer><el-button @click="syncDialog=false">{{ t('取消') }}</el-button><el-button type="primary" :disabled="!app.activeStorePk || (finance && !currency)" @click="sync">{{ t('开始同步') }}</el-button></template>
+      <template #footer><el-button @click="syncDialog=false">{{ t('取消') }}</el-button><el-button type="primary" :disabled="!(app.activeStorePk || syncStoreId) || (finance && !currency)" @click="sync">{{ t('开始同步') }}</el-button></template>
     </el-dialog>
     <el-dialog v-model="editing" width="min(490px,95vw)" :title="(finance?t('核对包裹成本 · '):t('订单备注 · '))+current?.posting">
       <el-form v-if="finance" label-width="170px">
@@ -186,7 +237,7 @@ const data=ref<any>({}), page=ref(1), keyword=ref(''), status=ref(''), range=ref
 const loading=ref(false), syncing=ref(false), saving=ref(false), error=ref('')
 const syncDialog=ref(false), editing=ref(false), checked=ref(false)
 const utcDay=(before:number)=>new Date(Date.now()-before*86400000).toISOString().slice(0,10)
-const period=ref([utcDay(6),utcDay(0)]), scheme=ref('FBS'), currency=ref('')
+const period=ref([utcDay(6),utcDay(0)]), scheme=ref('FBS'), currency=ref(''), syncStoreId=ref('')
 const current=ref<any>(), costs=ref<Record<string,number>>({}), note=ref('')
 const actualOpen=ref(false), actuals=ref<any[]>([])
 const cents=(n:number)=>Math.round(n*100)
@@ -266,17 +317,20 @@ function applyUnits() {
   checked.value=false
 }
 function openSync() {
-  if (!app.activeStorePk) return ElMessage.warning(t('请先在顶部选择一家店铺'))
+  if (!app.activeStorePk && !app.stores.length) return ElMessage.warning(t('请先在顶部选择一家店铺'))
+  syncStoreId.value = app.activeStorePk || String(app.stores[0]?.id || '')
   currency.value=''
   syncDialog.value=true
 }
 async function sync() {
-  const shop=app.activeStorePk
+  const selection=app.activeStorePk
+  const shop=selection || syncStoreId.value
+  if (!shop) return
   syncing.value=true
   syncDialog.value=false
   const res=await apiRequest(base+'/batches',{method:'POST',body:JSON.stringify({requestKey:crypto.randomUUID(),storeId:shop,dateFrom:period.value[0],dateTo:period.value[1],scheme:scheme.value,currency:currency.value})})
   syncing.value=false
-  if (shop!==app.activeStorePk || !active) return
+  if (!active || selection!==app.activeStorePk) return
   if (res.code!==200) return ElMessage.error(res.msg)
   ElMessage.success(res.msg)
   router.push('/tasks')
@@ -316,12 +370,36 @@ onActivated(()=>{active=true;fromRoute()})
 onDeactivated(()=>{active=false;close()})
 </script>
 <style scoped>
-.controls,.kpis { display:flex; flex-wrap:wrap; gap:12px; align-items:center }
-.kpis .erp-card { flex:1; min-width:120px }
-.kpis strong { display:block; font-size:23px; margin-top:8px; font-variant-numeric:tabular-nums }
-.hint,small { color:var(--erp-text-muted); font-size:12px; line-height:1.8 }
-.detail { padding:0 30px }
-summary { cursor:pointer; color:var(--el-color-primary); font-size:13px; padding:6px 0 }
-.loss { color:var(--el-color-danger) }
-.el-pagination { margin-top:18px; justify-content:flex-end }
+.ws-title { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; }
+.kpi-card { padding:14px 16px; }
+.kpi-card strong { display:block; font-size:24px; margin-top:6px; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+.ws-card { padding:0; overflow:hidden; }
+.ws-toolbar { padding:12px 14px; }
+.ws-hint { margin:0; padding:8px 14px; color:var(--erp-text-muted); font-size:12px; line-height:1.6; border-bottom:1px solid var(--erp-border-light); background:var(--erp-surface-subtle); }
+.hint,small { color:var(--erp-text-muted); font-size:12px; line-height:1.7; }
+.collapse-box { margin:10px 14px; border:1px solid var(--erp-border); border-radius:8px; background:var(--erp-surface-subtle); overflow:hidden; }
+.collapse-box summary {
+  list-style:none; cursor:pointer; display:flex; align-items:center; gap:8px; padding:9px 12px;
+  font-size:13px; font-weight:500; color:var(--erp-text); user-select:none;
+}
+.collapse-box summary::-webkit-details-marker { display:none; }
+.collapse-box summary::before { content:'▸'; color:var(--erp-text-muted); transition:transform .14s; font-size:12px; }
+.collapse-box[open] summary::before { transform:rotate(90deg); }
+.collapse-box[open] summary { border-bottom:1px solid var(--erp-border-light); }
+.collapse-body { padding:8px 12px 12px; background:var(--erp-surface); }
+.expand-panel { padding:10px 24px; background:var(--erp-surface-subtle); display:flex; flex-direction:column; gap:8px; }
+.expand-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.expand-meta { font-size:12px; color:var(--erp-text-secondary); padding:6px 10px; border-radius:6px; background:var(--erp-surface); border:1px solid var(--erp-border-light); }
+.expand-list { display:flex; flex-direction:column; border:1px solid var(--erp-border-light); border-radius:6px; background:var(--erp-surface); overflow:hidden; }
+.expand-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; padding:7px 12px; font-size:12.5px; }
+.expand-row + .expand-row { border-top:1px solid var(--erp-border-light); }
+.expand-list.is-ledger .expand-row { display:grid; grid-template-columns:145px minmax(0,1fr) auto auto; align-items:center; }
+.muted { color:var(--erp-text-muted); }
+.loss { color:var(--erp-red); }
+.gain { color:var(--erp-green); }
+@media (max-width: 720px) {
+  .expand-panel { padding:10px 12px; }
+  .expand-list.is-ledger .expand-row { grid-template-columns:1fr; gap:3px; }
+}
 </style>

@@ -69,6 +69,17 @@
             </div>
             <el-tag :type="statusType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
             <p v-if="row.error || row.failReason">{{ row.error || row.failReason }}</p>
+            <div v-if="canSubmit || canDelete || (row.productId && session.can('products.write'))" class="mobile-card-actions">
+              <el-button v-if="row.productId && session.can('products.write')" link size="small" type="primary"
+                @click="router.push(`/collect/edit/${row.productId}`)">{{ t('改资料') }}</el-button>
+              <el-button v-if="canSubmit" link size="small" type="primary" @click="handleRefresh(row.id)">{{ t('复核') }}</el-button>
+              <el-button v-if="canSubmit" :disabled="submitting" link size="small" type="success" @click="handleSubmit(row.id)">{{ t('重提') }}</el-button>
+              <el-popconfirm v-if="canDelete" :title="t('确定删除该条上架记录？')" @confirm="handleDelete(row.id)">
+                <template #reference>
+                  <el-button link size="small" type="danger">{{ t('删除') }}</el-button>
+                </template>
+              </el-popconfirm>
+            </div>
           </article>
           <p v-if="!loading && !rows.length">{{ t('暂无上架记录') }}</p>
         </div>
@@ -148,7 +159,7 @@
           v-model:page-size="query.pageSize"
           :page-sizes="[20, 30, 50, 100]"
           :total="total"
-          layout="sizes, prev, pager, next, jumper"
+          :layout="wide ? 'sizes, prev, pager, next, jumper' : 'prev, pager, next'"
           background
           @current-change="loadRecords"
           @size-change="handleSearch"

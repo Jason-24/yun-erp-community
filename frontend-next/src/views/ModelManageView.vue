@@ -1,14 +1,14 @@
 <template>
-  <div class="erp-page erp-page--scroll" v-loading="loading">
-    <div class="erp-card">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
-        <div>
+  <div class="erp-page erp-page--scroll">
+    <div class="erp-card" v-loading="loadingProviders">
+      <div class="card-head-row">
+        <div class="page-head-title">
           <strong style="font-size: 14px">{{ t('AI 模型提供商配置') }}</strong>
-          <span style="margin-left: 10px; font-size: 12px; color: var(--erp-text-muted)">
+          <span class="head-sub">
             {{ t('当前生效：') }}<strong>{{ activeProvider || t('未选择') }}</strong>
           </span>
         </div>
-        <el-button size="small" :icon="Refresh" @click="loadAll(false)">{{ t('刷新') }}</el-button>
+        <el-button size="small" :icon="Refresh" :loading="loadingProviders" @click="loadAll(false)">{{ t('刷新') }}</el-button>
       </div>
 
       <div class="provider-grid">
@@ -45,10 +45,14 @@
     </div>
 
     <!-- Prompt Templates Card -->
-    <div class="erp-card">
+    <div class="erp-card" v-loading="loadingPrompts">
       <div class="prompt-actions">
-        <strong style="font-size: 14px">{{ t('AI 提示词模板管理') }}</strong>
+        <div class="page-head-title">
+          <strong style="font-size: 14px">{{ t('AI 提示词模板管理') }}</strong>
+          <el-tag v-if="promptsDirty" type="warning" size="small" effect="light">{{ t('有未保存修改') }}</el-tag>
+        </div>
         <div class="prompt-buttons">
+          <el-button size="small" :disabled="!prompts[activePromptKey]" @click="openPreview">{{ t('本地预览') }}</el-button>
           <el-button size="small" :disabled="!prompts[activePromptKey] || savingPrompts" @click="resetPrompt">{{ t('重置当前模板') }}</el-button>
           <el-button size="small" type="primary" :loading="savingPrompts" :disabled="!prompts[activePromptKey]" @click="savePrompts">{{ t('保存全部提示词') }}</el-button>
         </div>
@@ -72,7 +76,6 @@
           </el-form>
         </el-tab-pane>
       </el-tabs>
-      <el-button :disabled="!prompts[activePromptKey]" @click="openPreview">{{ t('本地预览') }}</el-button>
     </div>
 
     <el-dialog v-model="previewVisible" :title="t('本地预览')" width="min(640px, 95vw)">
@@ -118,13 +121,16 @@ import { erpApi } from '@/api/erp'
 
 defineOptions({ name: 'ModelManage' })
 
-const loading = ref(false)
+const loadingProviders = ref(false)
+const loadingPrompts = ref(false)
 const activeProvider = ref('')
 const presets = ref<any[]>([])
 const savedProviders = ref<Record<string, any>>({})
 
 const contentTypes = ref<Record<string, string>>({})
 const prompts = reactive<Record<string, any>>({})
+const promptSnapshot = ref('')
+const promptsDirty = computed(() => Boolean(promptSnapshot.value) && JSON.stringify(prompts) !== promptSnapshot.value)
 const activePromptKey = ref('title')
 const savingPrompts = ref(false)
 
@@ -143,7 +149,8 @@ const mergedProviders = computed(() => {
 })
 
 async function loadAll(includePrompts = true) {
-  loading.value = true
+  loadingProviders.value = true
+  if (includePrompts) loadingPrompts.value = true
   try {
     const [mRes, pRes, prRes] = await Promise.all([
       erpApi.getAIModels(),
@@ -162,11 +169,13 @@ async function loadAll(includePrompts = true) {
       Object.keys(pr).forEach((k) => {
         prompts[k] = { ...pr[k] }
       })
+      promptSnapshot.value = JSON.stringify(prompts)
       const firstKey = Object.keys(contentTypes.value)[0]
       if (firstKey && !prompts[activePromptKey.value]) activePromptKey.value = firstKey
     }
   } finally {
-    loading.value = false
+    loadingProviders.value = false
+    if (includePrompts) loadingPrompts.value = false
   }
 }
 
@@ -241,8 +250,10 @@ async function savePrompts() {
   savingPrompts.value = true
   try {
     const res = await erpApi.updateAiPrompts(prompts)
-    if (res.code === 200) ElMessage.success(t('提示词已保存'))
-    else ElMessage.error(res.msg || t('保存失败'))
+    if (res.code === 200) {
+      promptSnapshot.value = JSON.stringify(prompts)
+      ElMessage.success(t('提示词已保存'))
+    } else ElMessage.error(res.msg || t('保存失败'))
   } finally {
     savingPrompts.value = false
   }
@@ -259,6 +270,10 @@ async function resetPrompt() {
     const res = await erpApi.resetAiPrompts(type)
     if (res.code !== 200) return ElMessage.error(res.msg)
     prompts[type] = res.data.prompts[type]
+    // Reset saves only this template. Keep the saved baseline for all other drafts.
+    const saved = JSON.parse(promptSnapshot.value)
+    saved[type] = prompts[type]
+    promptSnapshot.value = JSON.stringify(saved)
     ElMessage.success(t('已恢复默认提示词'))
   } finally {
     savingPrompts.value = false
@@ -298,6 +313,7 @@ onMounted(() => loadAll())
 </script>
 
 <style scoped>
+.card-head-row { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
 .prompt-actions, .prompt-buttons, .provider-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .prompt-actions { justify-content:space-between; margin-bottom:10px; }
 .prompt-buttons .el-button, .provider-actions .el-button { margin:0; }

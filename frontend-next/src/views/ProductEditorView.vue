@@ -6,9 +6,9 @@
       <div class="editor-header-left">
         <el-button size="small" :icon="ArrowLeft" @click="goBack">{{ t('返回采集箱') }}</el-button>
         <div class="editor-title-wrap">
-          <strong class="editor-head-title" :title="form.title">{{ form.title || t('未命名商品') }}</strong>
-          <el-tag :type="isDirty ? 'warning' : 'success'" size="small" effect="light">
-            {{ isDirty ? t('有未保存修改') : t('已同步') }}
+          <strong class="editor-head-title" :title="form.title">{{ form.title || (isNewDraft ? t('新建商品') : t('未命名商品')) }}</strong>
+          <el-tag :type="isNewDraft ? 'info' : isDirty ? 'warning' : 'success'" size="small" effect="light">
+            {{ isNewDraft ? t('未保存草稿') : isDirty ? t('有未保存修改') : t('已同步') }}
           </el-tag>
         </div>
       </div>
@@ -561,7 +561,7 @@
       :description="form.description" @apply="applyAiField" @close="aiField = undefined" />
 
     <!-- Publish Store Selector Dialog -->
-    <PublishCheck v-if="session.can('publish.submit')" v-model="publishDialogVisible" :ids="[productId]"
+    <PublishCheck v-if="session.can('publish.submit') && productId" v-model="publishDialogVisible" :ids="[productId]"
       @submitted="afterPublish" />
   </div>
 </template>
@@ -588,7 +588,8 @@ const appStore = useAppStore()
 const session = useSessionStore()
 
 // useRoute is shared by every cached editor. Keep this tab bound to its own record.
-const productId = String(route.params.id || '')
+const productId = ref(String(route.params.id || ''))
+const isNewDraft = computed(() => !productId.value)
 const editorPath = route.path
 const active = ref(false)
 let disposed = false
@@ -794,10 +795,32 @@ watch([form, attrValues, autoOldPrice], () => {
 }, { deep: true })
 
 async function loadProduct() {
-  if (!productId) return
+  if (!productId.value) {
+    rawProduct.value = { platform: 'manual' }
+    form.skus = [{
+      specLabel: '',
+      skuCode: '',
+      sourcePrice: 0,
+      price: 0,
+      oldPrice: 0,
+      stock: 100,
+      weight: 0,
+      length: 0,
+      width: 0,
+      height: 0,
+      images: [],
+      manual: true,
+      combo: {},
+    }]
+    appStore.updateTabMeta(editorPath, { title: '新建商品', dirty: false })
+    initialSnapshot.value = captureSnapshot()
+    isDirty.value = false
+    nextTick(() => titleInputRef.value?.focus?.())
+    return
+  }
   loading.value = true
   try {
-    const res = await erpApi.getProduct(productId)
+    const res = await erpApi.getProduct(productId.value)
     if (disposed) return
     if (res.code !== 200 || !res.data) {
       ElMessage.error(res.msg || t('无法读取商品信息'))
@@ -869,6 +892,10 @@ async function loadProduct() {
 
     initialSnapshot.value = captureSnapshot()
     isDirty.value = false
+    if (route.path === editorPath && route.query.publish === '1' && session.can('publish.submit')) {
+      router.replace({ path: editorPath })
+      publishDialogVisible.value = true
+    }
   } finally {
     loading.value = false
   }
@@ -1208,9 +1235,9 @@ function buildPayload() {
   }
 }
 
-async function saveDraft(closeAfter: boolean) {
+async function saveDraft(closeAfter: boolean, openPublishAfter = false) {
   if (!active.value || route.path !== editorPath || saving.value || loading.value || attrLoading.value) return false
-  if (!productId || String(rawProduct.value?.id) !== productId) {
+  if (productId.value && String(rawProduct.value?.id) !== productId.value) {
     ElMessage.error(t('商品未正确加载，请重新打开编辑页'))
     return false
   }
@@ -1218,41 +1245,54 @@ async function saveDraft(closeAfter: boolean) {
   try {
     const payload = buildPayload()
     const submitted = captureSnapshot()
-    const res = await erpApi.updateProduct(productId, payload)
+    // Persist the whole draft in one request. Later edits must reuse the returned ID.
+    const creating = !productId.value
+    if (creating && !payload.title) payload.title = t('新建商品')
+    const res = creating
+      ? await erpApi.collectProduct({ ...payload, platform: 'manual', storeId: appStore.activeStore?.store_id })
+      : await erpApi.updateProduct(productId.value, payload)
     if (disposed) return false
-    if (res.code === 200) {
-      rawProduct.value = res.data || payload
-      initialSnapshot.value = submitted
-      markDirty()
-      const shortTitle = (payload.title || '未命名商品').slice(0, 14)
-      appStore.updateTabMeta(editorPath, { title: shortTitle })
-      if (!active.value || route.path !== editorPath) return false
-      if (isDirty.value) {
-        ElMessage.warning(t('保存期间有新修改，请再次保存'))
-        return false
-      }
-      ElMessage.success(closeAfter ? t('保存成功') : t('草稿已暂存'))
-      if (closeAfter) goBack()
-      return true
-    } else {
-      ElMessage.error(res.msg || t('保存失败'))
+    if (res.code !== 200 || (creating && !res.data?.id)) {
+      ElMessage.error(res.msg || (creating ? t('创建失败') : t('保存失败')))
       return false
     }
+    if (creating) productId.value = String(res.data.id)
+    rawProduct.value = res.data || payload
+    initialSnapshot.value = submitted
+    markDirty()
+    const shortTitle = (payload.title || '未命名商品').slice(0, 14)
+    appStore.updateTabMeta(editorPath, { title: shortTitle })
+    const current = active.value && route.path === editorPath
+    if (isDirty.value) {
+      if (current) ElMessage.warning(t('保存期间有新修改，请再次保存'))
+      return false
+    }
+    if (current) ElMessage.success(closeAfter ? t('保存成功') : t('草稿已暂存'))
+    if (closeAfter && current) {
+      await goBack()
+    } else if (editorPath === '/collect/new') {
+      const newPath = `/collect/edit/${encodeURIComponent(productId.value)}`
+      appStore.replaceTabPath(editorPath, { path: newPath, name: 'ProductEditor', title: shortTitle })
+      if (current) await router.replace(openPublishAfter ? { path: newPath, query: { publish: '1' } } : newPath)
+    } else if (openPublishAfter && current) {
+      publishDialogVisible.value = true
+    }
+    return true
   } finally {
     saving.value = false
   }
 }
 
-async function openPublish() {
-  if (await saveDraft(false)) publishDialogVisible.value = true
+function openPublish() {
+  return saveDraft(false, true)
 }
 
 function afterPublish() {
   if (active.value && route.path === editorPath) router.push('/publish')
 }
 
-function goBack() {
-  if (!appStore.confirmClose([editorPath])) return
+async function goBack() {
+  if (!await appStore.confirmClose([editorPath])) return
   appStore.closeTab(editorPath)
   router.push('/collect')
 }
@@ -1343,14 +1383,14 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 10px;
   padding: 7px 14px;
-  background: rgba(245, 158, 11, 0.08);
+  background: color-mix(in srgb, var(--erp-yellow) 9%, var(--erp-surface));
   border-bottom: 1px solid var(--erp-border);
   flex-shrink: 0;
   font-size: 12px;
 }
 
 .preflight-bar.is-ready {
-  background: rgba(22, 163, 74, 0.08);
+  background: color-mix(in srgb, var(--erp-green) 9%, var(--erp-surface));
 }
 
 .preflight-left {
@@ -1369,11 +1409,11 @@ onBeforeUnmount(() => {
 }
 
 .preflight-dot.is-warn {
-  background: #f59e0b;
+  background: var(--erp-yellow);
 }
 
 .preflight-dot.is-ok {
-  background: #16a34a;
+  background: var(--erp-green);
 }
 
 .preflight-text {
@@ -1381,7 +1421,7 @@ onBeforeUnmount(() => {
 }
 
 .is-ok-text {
-  color: #15803d;
+  color: var(--erp-green);
   font-weight: 500;
 }
 
@@ -1394,15 +1434,15 @@ onBeforeUnmount(() => {
 .preflight-chip {
   padding: 2px 9px;
   border-radius: 999px;
-  border: 1px solid rgba(220, 38, 38, 0.35);
+  border: 1px solid color-mix(in srgb, var(--erp-red) 35%, transparent);
   background: var(--erp-surface);
-  color: #dc2626;
+  color: var(--erp-red);
   font-size: 11.5px;
   cursor: pointer;
 }
 
 .preflight-chip:hover {
-  background: rgba(220, 38, 38, 0.08);
+  background: color-mix(in srgb, var(--erp-red) 9%, var(--erp-surface));
 }
 
 .editor-body {
@@ -1460,7 +1500,7 @@ onBeforeUnmount(() => {
 }
 
 .tab-badge.is-err {
-  background: #ef4444;
+  background: var(--erp-red);
   color: #fff;
 }
 
@@ -1516,7 +1556,7 @@ onBeforeUnmount(() => {
 .is-attr-missing :deep(.el-input__wrapper),
 .is-attr-missing :deep(.el-select__wrapper),
 .input-missing :deep(.el-input__wrapper) {
-  box-shadow: 0 0 0 1px #ef4444 inset !important;
+  box-shadow: 0 0 0 1px var(--erp-red) inset !important;
 }
 
 .sku-cover-box {
@@ -1538,8 +1578,8 @@ onBeforeUnmount(() => {
 
 .sku-cover-box.is-empty {
   border-style: dashed;
-  border-color: #ef4444;
-  color: #dc2626;
+  border-color: var(--erp-red);
+  color: var(--erp-red);
 }
 
 .sku-cover-box img {
@@ -1587,7 +1627,7 @@ onBeforeUnmount(() => {
 
 .img-card.is-picked {
   border-color: var(--el-color-primary);
-  box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.16);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--erp-blue) 20%, transparent);
 }
 
 .img-card img {

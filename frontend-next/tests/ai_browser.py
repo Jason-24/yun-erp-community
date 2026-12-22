@@ -54,8 +54,16 @@ def run(page, origin, product_id, chat, images):
     button(dialog, '保存配置').click()
     expect(provider).to_contain_text('当前使用')
     expect(title_template).to_have_value('Write {language}: {text}')
+    page.get_by_role('tab', name='商品描述', exact=True).click()
+    button(page, '重置当前模板').click()
+    with page.expect_response('**/api/ai/prompts/reset'):
+        page.locator('.el-message-box:visible .el-button--primary').click()
+    expect(page.locator('.prompt-actions')).to_contain_text('有未保存修改')
+    page.get_by_role('tab', name='商品标题', exact=True).click()
+    expect(title_template).to_have_value('Write {language}: {text}')
     with page.expect_response('**/api/ai/prompts'):
         button(page, '保存全部提示词').click()
+    expect(page.locator('.prompt-actions')).not_to_contain_text('有未保存修改')
 
     visit('ai-write')
     expect(page.locator('.provider-status')).to_contain_text('test-chat')

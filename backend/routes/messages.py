@@ -6,7 +6,7 @@ from flask import Blueprint, request, current_app, g
 from db import get_connection
 from services.overview import ACTIONABLE, LOW_STOCK
 from services.work_queue import KINDS
-from utils.store_scope import local_filter
+from utils.store_scope import business_filter, local_filter
 from utils.response import handle_errors, success_response, error_response
 
 messages_bp = Blueprint('messages', __name__)
@@ -73,11 +73,44 @@ def _filters(data):
     return (' AND kind=?', [category]) if category else ('', [])
 
 
+def _running_tasks(conn, store):
+    total = 0
+    scope, args = local_filter('s.id')
+    condition = scope or '1=1'
+    if store:
+        condition += ' AND s.id=?'
+        args.append(store)
+    kinds = [kind for kind, (_, grant) in KINDS.items() if grant in g.permissions]
+    if kinds:
+        q = f"""SELECT count(*) FROM work_batches b JOIN stores s ON s.id=b.store_id
+                WHERE {condition} AND b.kind IN ({','.join('?' for _ in kinds)})
+                AND b.status IN ('queued','running') AND (b.owner=? OR ?=1)"""
+        total += conn.execute(q, [*args, *kinds, g.user['id'], int('admin.manage' in g.permissions)]).fetchone()[0]
+    if 'online.read' in g.permissions:
+        q = f"""SELECT count(*) FROM online_product_sync_runs r
+                JOIN stores s ON s.id=CAST(json_extract(r.payload,'$.storeId') AS INTEGER)
+                WHERE {condition} AND r.status IN ('queued','running')"""
+        total += conn.execute(q, args).fetchone()[0]
+    if 'publish.read' in g.permissions:
+        b_scope, b_args = business_filter('publish_tasks')
+        where = "t.status IN ('pending','processing')"
+        if b_scope:
+            where += ' AND ' + b_scope
+        if store:
+            where += " AND CAST(json_extract(t.data,'$.storeId') AS TEXT)=(SELECT store_id FROM stores WHERE id=?)"
+            b_args.append(store)
+        total += conn.execute(f'SELECT count(*) FROM publish_tasks t WHERE {where}', b_args).fetchone()[0]
+    if 'admin.manage' in g.permissions and not store:
+        from services.scheduler_service import running_job_count
+        total += running_job_count()
+    return total
+
+
 @messages_bp.get('/messages')
 @handle_errors
 def messages():
     if current_app.config.get('DEMO_MODE'):
-        return success_response(dict(unread=0, total=0, list=[]))
+        return success_response(dict(unread=0, total=0, list=[], runningTasks=0))
     prefix, args = _feed(request.args.get('storeId'))
     category, params = _filters(request.args)
     view = request.args.get('view', 'all')
@@ -87,9 +120,10 @@ def messages():
     page = max(1, int(request.args.get('page', 1)))
     with closing(get_connection()) as conn:
         conn.execute('BEGIN')
+        running = _running_tasks(conn, request.args.get('storeId'))
         if request.args.get('countOnly') == '1':
             count = conn.execute(prefix+'SELECT count(*) FROM inbox WHERE seen=0 AND archived=0', args).fetchone()[0]
-            return success_response(dict(unread=count))
+            return success_response(dict(unread=count, runningTasks=running))
         counts = conn.execute(prefix+f"""SELECT count(*) FILTER (WHERE seen=0 AND archived=0) unread,
                              count(*) FILTER (WHERE {match}{category}) total FROM inbox""", [*args,*params]).fetchone()
         rows = conn.execute(prefix+f"""SELECT * FROM inbox WHERE {match}{category}
@@ -97,7 +131,7 @@ def messages():
                                      CASE WHEN kind='orders' THEN julianday(stamp) END,
                                      julianday(stamp) DESC,key LIMIT 20 OFFSET ?""",
                             [*args,*params,(page-1)*20])
-        return success_response(dict(**dict(counts), list=[dict(row) for row in rows]))
+        return success_response(dict(**dict(counts), runningTasks=running, list=[dict(row) for row in rows]))
 
 
 @messages_bp.post('/messages')
