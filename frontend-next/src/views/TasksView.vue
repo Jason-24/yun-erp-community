@@ -213,13 +213,13 @@ onBeforeUnmount(stop)
 <style scoped>
 .tasks-head-title { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .tasks-card { padding:0; overflow:hidden; }
-.task-pills { display:flex; flex-wrap:wrap; gap:4px; }
+.task-pills { display:flex; flex-wrap:wrap; gap:3px; padding:2px; border-radius:7px; background:var(--erp-surface-muted); }
 .task-pill {
-  padding:4px 10px; border-radius:6px; border:1px solid var(--erp-border);
-  background:var(--erp-surface); color:var(--erp-text-secondary); font:inherit; font-size:12.5px; cursor:pointer;
+  padding:4px 10px; border-radius:5px; border:0;
+  background:transparent; color:var(--erp-text-secondary); font:inherit; font-size:12px; font-weight:500; cursor:pointer;
 }
-.task-pill:hover { background:var(--erp-hover); color:var(--erp-text); }
-.task-pill.is-active { background:var(--erp-hover); border-color:color-mix(in srgb, var(--erp-blue) 45%, var(--erp-border)); color:var(--erp-text); font-weight:550; }
+.task-pill:hover { color:var(--erp-text); }
+.task-pill.is-active { background:var(--erp-surface); color:var(--erp-text); font-weight:600; box-shadow:var(--erp-shadow-xs); }
 .hint { color:var(--erp-text-muted); font-size:12px; }
 .progress-cell { display:flex; flex-direction:column; gap:4px; margin-bottom:4px; max-width:240px; }
 .progress-meta { display:flex; justify-content:space-between; font-size:11.5px; color:var(--erp-text-secondary); }

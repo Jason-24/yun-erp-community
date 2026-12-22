@@ -32,27 +32,28 @@
       </div>
     </div>
 
-    <!-- Lightweight Trend Chart for single-store daily series -->
-    <div v-if="appStore.activeStoreId && trendBars.length" class="erp-card trend-card">
+    <!-- Precision Interactive SVG Trend Chart -->
+    <div v-if="appStore.activeStoreId && trendPoints.length" class="erp-card trend-card">
       <div class="trend-head">
-        <strong>{{ t('每日销售额趋势 (RUB)') }}</strong>
-        <span class="head-sub mono">
-          {{ focusedDay ? dayLabel(focusedDay) : `${trendBars[0]?.date} ~ ${trendBars[trendBars.length - 1]?.date}` }}
-        </span>
+        <div class="trend-title-row">
+          <strong>{{ trendMetric === 'revenue' ? t('每日销售额趋势 (RUB)') : t('下单件数') }}</strong>
+          <span class="head-sub mono">
+            {{ focusedDay ? dayLabel(focusedDay) : `${trendPoints[0]?.label} ~ ${trendPoints[trendPoints.length - 1]?.label}` }}
+          </span>
+        </div>
+        <div class="trend-switch">
+          <button type="button" :class="{ 'is-active': trendMetric === 'revenue' }" @click="trendMetric = 'revenue'">{{ t('销售额 (RUB)') }}</button>
+          <button type="button" :class="{ 'is-active': trendMetric === 'units' }" @click="trendMetric = 'units'">{{ t('下单件数') }}</button>
+        </div>
       </div>
-      <div class="trend-bars" @mouseleave="focusedDay = undefined">
-        <button
-          v-for="bar in trendBars"
-          :key="bar.date"
-          type="button"
-          class="trend-col"
-          :title="dayLabel(bar)"
-          @mouseenter="focusedDay = bar"
-          @focus="focusedDay = bar"
-        >
-          <span class="trend-bar" :style="{ height: bar.pct + '%' }" :class="{ 'is-zero': !bar.revenue }" />
-        </button>
-      </div>
+      <SvgTrendChart
+        :items="trendPoints"
+        mode="area"
+        :unit-prefix="trendMetric === 'revenue' ? '₽' : ''"
+        :height="168"
+        :aria-label="t('每日销售额趋势 (RUB)')"
+        @hover="onChartHover"
+      />
     </div>
 
     <div class="erp-card erp-card--table">
@@ -137,6 +138,7 @@ import { Refresh } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import { useAppStore } from '@/stores/app'
 import { useSessionStore } from '@/stores/session'
+import SvgTrendChart, { type ChartPointInput } from '@/components/SvgTrendChart.vue'
 
 defineOptions({ name: 'Sales' })
 
@@ -167,6 +169,7 @@ const dateRange = ref<[string, string]>(rangeDays(30))
 const summary = ref<Record<string, any>>({})
 const dailyRows = ref<any[]>([])
 const focusedDay = ref<any>()
+const trendMetric = ref<'revenue' | 'units'>('revenue')
 
 function applyPreset() {
   dateRange.value = rangeDays(Number(preset.value) || 30)
@@ -214,15 +217,39 @@ function dayLabel(day: any) {
   return `${day.date} · ${day.orderedUnits} ${t('件')} · ₽${Number(day.revenue).toLocaleString(locale.value)}`
 }
 
-const trendBars = computed(() => {
+const orderedDays = computed(() => {
   if (!appStore.activeStoreId || !dailyRows.value.length) return []
-  const ordered = [...dailyRows.value].sort((a, b) => String(a.date).localeCompare(String(b.date)))
-  const max = Math.max(...ordered.map((r) => Number(r.revenue || 0)), 1)
-  return ordered.map((r) => ({
-    ...r,
-    pct: r.revenue == null ? 0 : r.revenue ? Math.max(8, Math.round((Number(r.revenue) / max) * 100)) : 4,
-  }))
+  return [...dailyRows.value].sort((a, b) => String(a.date).localeCompare(String(b.date)))
 })
+
+const trendPoints = computed<ChartPointInput[]>(() =>
+  orderedDays.value.map((r) => {
+    const val = trendMetric.value === 'revenue'
+      ? (r.revenue != null ? Number(r.revenue) : null)
+      : (r.orderedUnits != null ? Number(r.orderedUnits) : null)
+    return {
+      key: String(r.date),
+      label: String(r.date),
+      shortLabel: String(r.date).slice(5),
+      value: val,
+      formattedValue: val == null
+        ? t('未同步')
+        : trendMetric.value === 'revenue'
+          ? '₽' + val.toLocaleString(locale.value)
+          : val.toLocaleString(locale.value) + ' ' + t('件'),
+      subLabel: trendMetric.value === 'revenue' && r.orderedUnits != null
+        ? `${r.orderedUnits} ${t('件')}`
+        : r.revenue != null
+          ? `₽${Number(r.revenue).toLocaleString(locale.value)}`
+          : '',
+      ariaLabel: dayLabel(r),
+    }
+  })
+)
+
+function onChartHover(item: ChartPointInput | undefined) {
+  focusedDay.value = item ? orderedDays.value.find((d) => String(d.date) === item.key) : undefined
+}
 
 function onRowClick(row: any) {
   if (appStore.activeStoreId || !row?.storeKey) return
@@ -329,13 +356,13 @@ onDeactivated(() => { active = false })
 .kpi-val {
   margin-top: 6px;
   font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -.02em;
+  font-weight: 600;
+  letter-spacing: -0.025em;
   color: var(--erp-text);
 }
 
 .trend-card {
-  padding: 12px 15px;
+  padding: 14px 16px 10px;
   flex-shrink: 0;
 }
 
@@ -349,69 +376,70 @@ onDeactivated(() => { active = false })
   font-size: 13px;
 }
 
-.trend-bars {
+.trend-title-row {
   display: flex;
-  overflow-x: auto;
-  align-items: flex-end;
-  gap: 3px;
-  height: 54px;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
-.trend-col {
-  flex: 1;
-  min-width: 4px;
-  height: 100%;
-  display: flex;
-  align-items: flex-end;
+.trend-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--erp-surface-muted);
+}
+
+.trend-switch button {
   border: 0;
-  padding: 0;
   background: transparent;
+  color: var(--erp-text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 5px;
   cursor: pointer;
 }
 
-.trend-bar {
-  width: 100%;
-  border-radius: 3px 3px 0 0;
-  background: color-mix(in srgb, var(--erp-blue) 75%, transparent);
-  transition: background .12s;
-}
-
-.trend-bar.is-zero {
-  background: var(--erp-border);
-}
-
-.trend-col:hover .trend-bar,
-.trend-col:focus-visible .trend-bar {
-  background: var(--erp-blue);
+.trend-switch button.is-active {
+  background: var(--erp-surface);
+  color: var(--erp-text);
+  font-weight: 600;
+  box-shadow: var(--erp-shadow-xs);
 }
 
 .preset-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--erp-surface-muted);
 }
 
 .preset-pill {
   padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--erp-border);
-  background: var(--erp-surface);
+  border-radius: 5px;
+  border: 0;
+  background: transparent;
   color: var(--erp-text-secondary);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .preset-pill:hover {
-  background: var(--erp-hover);
   color: var(--erp-text);
 }
 
 .preset-pill.is-active {
-  background: var(--erp-hover);
-  border-color: color-mix(in srgb, var(--erp-blue) 45%, var(--erp-border));
+  background: var(--erp-surface);
   color: var(--erp-text);
-  font-weight: 550;
+  font-weight: 600;
+  box-shadow: var(--erp-shadow-xs);
 }
 
 .table-title {

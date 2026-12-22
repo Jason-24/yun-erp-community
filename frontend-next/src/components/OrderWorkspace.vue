@@ -403,28 +403,29 @@ onDeactivated(()=>{active=false;close()})
 </script>
 <style scoped>
 .ws-title { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; }
+.kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; }
 .kpi-card { padding:14px 16px; }
-.kpi-card strong { display:block; font-size:24px; margin-top:6px; font-variant-numeric:tabular-nums; letter-spacing:-.02em; }
+.kpi-card small { font-size:12px; font-weight:500; color:var(--erp-text-muted); }
+.kpi-card strong { display:block; font-size:23px; font-weight:600; margin-top:6px; font-variant-numeric:tabular-nums; letter-spacing:-.025em; }
 .ws-card { padding:0; overflow:hidden; }
-.ws-toolbar { padding:12px 14px; }
-.ws-hint { margin:0; padding:8px 14px; color:var(--erp-text-muted); font-size:12px; line-height:1.6; border-bottom:1px solid var(--erp-border-light); background:var(--erp-surface-subtle); }
-.hint,small { color:var(--erp-text-muted); font-size:12px; line-height:1.7; }
-.collapse-box { margin:10px 14px; border:1px solid var(--erp-border); border-radius:8px; background:var(--erp-surface-subtle); overflow:hidden; }
+.ws-toolbar { padding:12px 16px; }
+.ws-hint { margin:0; padding:9px 16px; color:var(--erp-text-muted); font-size:12px; line-height:1.6; border-bottom:1px solid var(--erp-border-light); background:var(--erp-surface-subtle); }
+.hint,small { color:var(--erp-text-muted); font-size:12px; line-height:1.65; }
+.collapse-box { margin:10px 16px; border:1px solid var(--erp-border); border-radius:9px; background:var(--erp-surface-subtle); overflow:hidden; }
 .collapse-box summary {
-  list-style:none; cursor:pointer; display:flex; align-items:center; gap:8px; padding:9px 12px;
-  font-size:13px; font-weight:500; color:var(--erp-text); user-select:none;
+  list-style:none; cursor:pointer; display:flex; align-items:center; gap:8px; padding:9px 14px;
+  font-size:12.5px; font-weight:600; color:var(--erp-text); user-select:none;
 }
 .collapse-box summary::-webkit-details-marker { display:none; }
-.collapse-box summary::before { content:'▸'; color:var(--erp-text-muted); transition:transform .14s; font-size:12px; }
+.collapse-box summary::before { content:'▸'; color:var(--erp-text-muted); transition:transform .14s; font-size:11px; }
 .collapse-box[open] summary::before { transform:rotate(90deg); }
 .collapse-box[open] summary { border-bottom:1px solid var(--erp-border-light); }
-.collapse-body { padding:8px 12px 12px; background:var(--erp-surface); }
-.expand-panel { padding:10px 24px; background:var(--erp-surface-subtle); display:flex; flex-direction:column; gap:8px; }
+.collapse-body { padding:10px 14px 14px; background:var(--erp-surface); }
+.expand-panel { padding:12px 22px; background:var(--erp-surface-subtle); display:flex; flex-direction:column; gap:10px; }
 .expand-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
-.expand-meta { font-size:12px; color:var(--erp-text-secondary); padding:6px 10px; border-radius:6px; background:var(--erp-surface); border:1px solid var(--erp-border-light); }
-.expand-list { display:flex; flex-direction:column; border:1px solid var(--erp-border-light); border-radius:6px; background:var(--erp-surface); overflow:hidden; }
-.expand-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; padding:7px 12px; font-size:12.5px; }
+.expand-meta { font-size:12px; color:var(--erp-text-secondary); padding:7px 11px; border-radius:7px; background:var(--erp-surface); border:1px solid var(--erp-border-light); }
+.expand-list { display:flex; flex-direction:column; border:1px solid var(--erp-border-light); border-radius:8px; background:var(--erp-surface); overflow:hidden; }
+.expand-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; padding:8px 12px; font-size:12.5px; }
 .expand-row + .expand-row { border-top:1px solid var(--erp-border-light); }
 .expand-list.is-ledger .expand-row { display:grid; grid-template-columns:145px minmax(0,1fr) auto auto; align-items:center; }
 .muted { color:var(--erp-text-muted); }

@@ -96,8 +96,8 @@ async function ship(action:string){
 }
 </script>
 <style scoped>
-.fulfill{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 14px}
+.fulfill{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:var(--erp-surface-subtle);border-bottom:1px solid var(--erp-border-light);font-size:12.5px;font-weight:500}
 .fulfill .el-button{margin:0}
 .fulfill>.el-input{max-width:180px}
-.fulfill-note{font-size:12px;color:var(--erp-text-secondary);margin:10px 14px}
+.fulfill-note{font-size:12px;color:var(--erp-text-muted);margin:0;padding:8px 16px;border-bottom:1px solid var(--erp-border-light)}
 </style>
