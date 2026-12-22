@@ -1,13 +1,13 @@
 <!-- Modified by Yun-ERP maintainers for the local, authenticated community edition. -->
 # Yun-ERP 社区版
 
-**简体中文** · [English](README.en.md) · [Русский](README.ru.md)　｜　[下载 0.2.0](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.2.0) · [更新记录](CHANGELOG.md) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
+**简体中文** · [English](README.en.md) · [Русский](README.ru.md)　｜　[下载 0.2.1](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.2.1) · [更新记录](CHANGELOG.md) · [路线图](ROADMAP.md) · [Apache-2.0](LICENSE)
 
 Yun-ERP 是一款面向 **Ozon 跨境卖家** 的开源 ERP，在本机运行，通过浏览器使用。你可以采集商品，按人民币成本测算卢布售价，批量编辑 SKU，再按店铺上架、跟进审核、调整库存和查看销售统计。
 
 **无需店铺密钥即可试用。** 选择 [Windows 便携包](#windows-便携包)、[源码](#从源码运行)或 [Linux Docker Compose](#linux-本机运行-docker-compose) 启动只读演示。已有数据的用户请先看[升级与回退](docs/upgrade.md)。
 
-![示例工作台，展示今日采集、待上架商品、发布异常和最近操作](docs/screenshots/dashboard.webp)
+![工作台展示开店引导、近七日利润、待处理订单和补货提醒](docs/screenshots/dashboard.webp)
 
 [快速开始](#快速开始) · [首次上架](#首次上架) · [AI 工具](#ai-工具) · [采集扩展](#加载采集扩展可选) · [账号与权限](#账号与权限) · [常见问题](#常见问题) · [开发与测试](#开发与测试)
 
@@ -20,7 +20,7 @@ Yun-ERP 是一款面向 **Ozon 跨境卖家** 的开源 ERP，在本机运行，
 
 两个环境分别保存账号和数据。首次打开时为本机 `admin` 设置至少 8 个字符的独立密码，请勿复用店铺密码。服务重启后需重新登录。
 
-**0.2.0 新增运营中心。** 管理员可查看多店经营日报、广告表现和补货建议，跟进采购到货与退货。订单管理支持 FBS 整单打包和打印面单。采集箱新增 Excel 导入导出、跨店复制草稿和批量 AI 文案。
+**0.2.1 新增开店引导和商品速览。** 跟随工作台提示连接店铺、同步资料并准备首次上架。点击顶栏任务图标可查看最近任务的进度。在采集箱点击「速览」核对商品，再进入完整编辑。SKU 表格按参考汇率估算毛利，尚未扣除佣金和物流费。
 
 **切换界面语言。** 在登录页或工作台右上角点击地球图标，可随时切换简体中文、English 和 Русский。默认使用简体中文，当前浏览器会按站点记住选择。切换时会保留打开的页签和未保存的草稿。商品内容、店铺名称、AI 文案目标语言保持原样，平台反馈和部分服务端消息可能仍显示原文。
 
@@ -28,7 +28,7 @@ Yun-ERP 是一款面向 **Ozon 跨境卖家** 的开源 ERP，在本机运行，
 
 ### Windows 便携包
 
-1. 下载 [Windows x64 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.0/YunERP-0.2.0-Windows-x64.zip) 和 [SHA-256 校验文件](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.0/YunERP-0.2.0-Windows-x64.zip.sha256)，放在同一目录，按[校验指南](docs/upgrade.md#校验-windows-便携包)核对。
+1. 下载 [Windows x64 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.1/YunERP-0.2.1-Windows-x64.zip) 和 [SHA-256 校验文件](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.1/YunERP-0.2.1-Windows-x64.zip.sha256)，放在同一目录，按[校验指南](docs/upgrade.md#校验-windows-便携包)核对。
 2. 完整解压到新目录，保留 `_internal`。包内已含采集扩展，无需另装 Python 或 Node.js。
 3. 双击 `Start-Demo.cmd` 体验演示，或双击 `Start-ERP.cmd` 打开正式工作台。使用期间保留终端窗口，按 `Ctrl+C` 停止。
 
@@ -79,9 +79,9 @@ docker compose up --build -d erp
 4. **提交并复核**。选择「保存并上架」，核对目标店铺、币种与拆分方式。在确认窗口提交后，系统会向 Ozon 发送真实请求。任务受理后，仍需在「上架记录」确认审核结果，并核对各仓库存。
 
 <details>
-<summary>查看编辑页如何标出缺失的属性和 SKU 重量</summary>
+<summary>查看 SKU 预估毛利与上架前缺项提示</summary>
 
-![商品编辑页示例，顶部提示缺少必填属性，最后一行标出未填写的 SKU 重量](docs/screenshots/product-editor.webp)
+![编辑器提示未选类目和一个 SKU 缺少重量，表格列出各 SKU 的预估毛利和毛利率](docs/screenshots/product-editor.webp)
 
 </details>
 
@@ -97,7 +97,7 @@ docker compose up --build -d erp
 
 ## 加载采集扩展（可选）
 
-1. 在 `chrome://extensions/` 或 `edge://extensions/` 打开开发者模式，选择「加载已解压的扩展程序」。选择源码或便携包中的 `extension/` 目录。也可下载[独立扩展 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.0/YunERP-Extension-0.2.0.zip) 和[校验文件](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.0/YunERP-Extension-0.2.0.zip.sha256)，核对后解压，选择包含 `manifest.json` 的目录。
+1. 在 `chrome://extensions/` 或 `edge://extensions/` 打开开发者模式，选择「加载已解压的扩展程序」。选择源码或便携包中的 `extension/` 目录。也可下载[独立扩展 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.1/YunERP-Extension-0.2.1.zip) 和[校验文件](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.1/YunERP-Extension-0.2.1.zip.sha256)，核对后解压，选择包含 `manifest.json` 的目录。
 2. 正式工作台的管理员在顶栏点击「扩展配对 → 生成新配对码」。在扩展选项中填写本机地址（默认 `http://localhost:5000`）和配对码，点击「测试连接」和「保存设置」。
 3. 刷新有权采集的商品页，在侧栏采集或测算价格。支持的站点和访问权限见 [manifest.json](extension/manifest.json)。
 
@@ -120,7 +120,7 @@ docker compose up --build -d erp
 
 ## 数据与备份
 
-**0.2.0 首次启动会自动添加业务表。** 升级前请[停服并备份](docs/upgrade.md)。新店铺运营计划默认关闭，按需配置广告凭证和邮件通知。详见[运营中心与批量操作指南](docs/operations.md#运营中心与批量操作)。
+**从 0.2.0 升级到 0.2.1 无需迁移数据库。** 从更早版本升级时，首次启动会自动添加业务表。升级前请[停服并备份](docs/upgrade.md)。店铺运营计划默认关闭，按需配置广告凭证和邮件通知。详见[运营中心与批量操作指南](docs/operations.md#运营中心与批量操作)。
 
 源码版工作台可查看近七日已核对利润、待处理订单和低库存商品。管理员可按店铺开启[订单自动同步](docs/operations.md#订单自动同步)、配置[调价保护](docs/operations.md#调价保护)。点击顶部铃铛进入[消息中心](docs/operations.md#消息中心)。订单计划默认暂停，启用后默认每 15 分钟运行一次。
 

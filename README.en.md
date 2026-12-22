@@ -1,17 +1,17 @@
 <!-- English edition of the Yun-ERP community guide, maintained by the Yun-ERP project. -->
 # Yun-ERP Community Edition
 
-[简体中文](README.md) · **English** · [Русский](README.ru.md)　|　[Download 0.2.0](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Apache-2.0](LICENSE)
+[简体中文](README.md) · **English** · [Русский](README.ru.md)　|　[Download 0.2.1](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.2.1) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Apache-2.0](LICENSE)
 
 Yun-ERP is an open-source ERP for **Ozon sellers**. It runs on your computer and opens in your browser. Import products from supplier pages, calculate selling prices in RUB from costs in CNY, edit SKUs in bulk, and publish to individual stores. Track moderation, stock, and sales in the same workspace.
 
 **Try the read-only demo without an Ozon API key.** Use the [Windows package](#windows-portable-package), [source code](#run-from-source), or [Docker Compose on Linux](#docker-compose-on-linux). If you already have data, [back it up before upgrading](#data-and-backups).
 
-![Sample dashboard showing imported products, items awaiting publication, failed submissions, and recent activity](docs/screenshots/dashboard.webp)
+![Dashboard with a store setup checklist, seven-day profit chart, pending orders and low-stock alerts](docs/screenshots/dashboard.webp)
 
 [Quick start](#quick-start) · [First listing](#publish-your-first-listing) · [AI tools](#ai-tools) · [Extension](#optional-browser-extension) · [Permissions](#accounts-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development-and-testing)
 
-**Version 0.2.0 adds Operations.** Administrators can compare stores, review advertising results, plan replenishment, and track purchases and returns. You can also pack FBS orders, print labels, import and export Excel files, and copy drafts across stores. [Back up your data](#data-and-backups) before upgrading. The first launch adds database tables. New store schedules are off by default.
+**Version 0.2.1 adds a setup checklist and a product preview.** Follow the steps on the dashboard to prepare your first listing. Click the task icon in the top bar to check recent progress. In Collected products, use Quick view to inspect a draft before editing. The SKU table estimates gross margin using a reference exchange rate, before commission and shipping. [Back up your data](#data-and-backups) before upgrading. No database migration is needed from 0.2.0.
 
 **Interface language.** Use the globe on the sign-in page or at the top right of the workspace to switch between 简体中文, English and Русский. The browser remembers the choice for each site. Simplified Chinese is the default. Switching keeps your tabs and unsaved drafts open. Product content, store names and the AI output language stay unchanged. Some server and platform messages remain in their original language.
 
@@ -28,7 +28,7 @@ Each mode has its own accounts and database. On first use, set a separate passwo
 
 ### Windows portable package
 
-1. Download the [Windows x64 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.0/YunERP-0.2.0-Windows-x64.zip) and its [SHA-256 file](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.0/YunERP-0.2.0-Windows-x64.zip.sha256) into the same folder. In PowerShell, run `Get-FileHash .\YunERP-0.2.0-Windows-x64.zip -Algorithm SHA256`. Check the hash against both the checksum file and the [release notes](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.2.0).
+1. Download the [Windows x64 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.1/YunERP-0.2.1-Windows-x64.zip) and its [SHA-256 file](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.1/YunERP-0.2.1-Windows-x64.zip.sha256) into the same folder. In PowerShell, run `Get-FileHash .\YunERP-0.2.1-Windows-x64.zip -Algorithm SHA256`. Check the hash against both the checksum file and the [release notes](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.2.1).
 2. If the hashes match, extract the entire ZIP into a new folder. Keep `_internal` in place. The package includes the browser extension and runs without a separate Python or Node.js installation.
 3. Double-click `Start-Demo.cmd` for the demo or `Start-ERP.cmd` for the live workspace. Keep the terminal open. Press `Ctrl+C` there to stop the service.
 
@@ -79,9 +79,9 @@ Use the **live workspace** for these steps. If you only want to practice editing
 4. **Submit and verify.** Choose **保存并上架** (save and publish). Review the store, currency, and SKU grouping. Confirming submission sends a live request to Ozon. Once Ozon accepts the task, check moderation in **上架记录** (listing history) and verify stock in each warehouse.
 
 <details>
-<summary>See how the product editor flags missing attributes and SKU weight</summary>
+<summary>See estimated SKU margins and missing listing details</summary>
 
-![The product editor flags missing attributes at the top and an empty weight field in the last SKU row](docs/screenshots/product-editor.webp)
+![The editor shows estimated gross margins and flags a missing category and one missing SKU weight](docs/screenshots/product-editor.webp)
 
 </details>
 
@@ -97,7 +97,7 @@ Generation sends your input and any selected reference image to the configured p
 
 ## Optional browser extension
 
-1. Open `chrome://extensions/` or `edge://extensions/`, enable developer mode, and choose **Load unpacked**. Select `extension/` in the source tree or Windows package. Alternatively, download the [extension ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.0/YunERP-Extension-0.2.0.zip) and [checksum](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.0/YunERP-Extension-0.2.0.zip.sha256), verify the archive, extract it, and select the folder containing `manifest.json`.
+1. Open `chrome://extensions/` or `edge://extensions/`, enable developer mode, and choose **Load unpacked**. Select `extension/` in the source tree or Windows package. Alternatively, download the [extension ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.1/YunERP-Extension-0.2.1.zip) and [checksum](https://github.com/Jason-24/yun-erp-community/releases/download/v0.2.1/YunERP-Extension-0.2.1.zip.sha256), verify the archive, extract it, and select the folder containing `manifest.json`.
 2. As an administrator in the live workspace, click **扩展配对 → 生成新配对码** in the top bar. Copy the pairing code. In the extension options, enter the local URL (default `http://localhost:5000`) and the code. Click **测试连接** (test connection), then **保存设置** (save settings).
 3. Reload a product page you have permission to use. Open the sidebar to import the product or calculate a price. See [manifest.json](extension/manifest.json) for supported sites and permissions.
 
