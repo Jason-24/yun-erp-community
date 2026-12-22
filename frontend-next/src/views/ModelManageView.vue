@@ -1,14 +1,17 @@
 <template>
   <div class="erp-page erp-page--scroll">
+    <header class="erp-heading">
+      <div class="page-head-title">
+        <h1>{{ t('AI 模型配置') }}</h1>
+        <span class="head-sub">{{ t('当前生效：') }}<strong>{{ activeProvider || t('未选择') }}</strong></span>
+      </div>
+      <div class="erp-heading-actions">
+        <el-button :icon="Refresh" :loading="loadingProviders" @click="loadAll(false)">{{ t('刷新') }}</el-button>
+      </div>
+    </header>
     <div class="erp-card" v-loading="loadingProviders">
       <div class="card-head-row">
-        <div class="page-head-title">
-          <strong style="font-size: 14px">{{ t('AI 模型提供商配置') }}</strong>
-          <span class="head-sub">
-            {{ t('当前生效：') }}<strong>{{ activeProvider || t('未选择') }}</strong>
-          </span>
-        </div>
-        <el-button size="small" :icon="Refresh" :loading="loadingProviders" @click="loadAll(false)">{{ t('刷新') }}</el-button>
+        <strong style="font-size: 14px">{{ t('AI 模型提供商配置') }}</strong>
       </div>
 
       <div class="provider-grid">

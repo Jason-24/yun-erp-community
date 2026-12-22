@@ -1,5 +1,8 @@
 <template>
   <div class="erp-page erp-page--scroll">
+    <header class="erp-heading">
+      <h1>{{ t('AI 文案') }}</h1>
+    </header>
     <AiProviderStatus />
     <div class="ai-grid">
       <!-- Left: Generation Workspace -->

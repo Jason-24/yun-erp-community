@@ -95,7 +95,8 @@
                 <div class="erp-prod-info">
                   <div class="erp-prod-title">{{ row.title || t('未命名商品') }}</div>
                   <div class="erp-prod-meta">
-                    <span class="mono">SKU: {{ row.sku || row.offerId || '-' }}</span>
+                    <CopyChip v-if="row.sku || row.offerId" :text="row.sku || row.offerId" />
+                    <span v-else class="mono">—</span>
                     <span v-if="row.store">{{ row.store }}</span>
                   </div>
                 </div>
@@ -223,6 +224,7 @@ import PriceLimits from '@/components/PriceLimits.vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import ProductThumb from '@/components/ProductThumb.vue'
+import CopyChip from '@/components/CopyChip.vue'
 import ListDisplay from '@/components/ListDisplay.vue'
 import { currencySymbol } from '@/api/client'
 import { useAppStore } from '@/stores/app'

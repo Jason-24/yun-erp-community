@@ -28,12 +28,6 @@
           <el-button @click="handleSearch">{{ t('查询') }}</el-button>
           <el-button text :disabled="!query.keyword && !activeFilter" @click="resetFilters">{{ t('重置') }}</el-button>
         </div>
-        <div v-if="selectedIds.length" class="erp-toolbar-right">
-          <span class="selected-hint">{{ t('已选') }} <strong>{{ selectedIds.length }}</strong> {{ t('件') }}</span>
-          <el-button v-if="session.canManage" @click="assignStoreId = ''; assignOpen = true">{{ t('分配店铺') }}</el-button>
-          <el-button v-if="canPublish" type="primary" plain @click="openPublishDialog(selectedIds)">{{ t('批量上架') }}</el-button>
-          <el-button v-if="canDelete" type="danger" plain @click="handleBatchDelete">{{ t('批量删除') }}</el-button>
-        </div>
       </div>
 
       <div class="erp-table-wrap" v-loading="loading">
@@ -86,7 +80,7 @@
                   <button class="erp-prod-title" @click="openEditor(row)">{{ row.title || t('未命名商品') }}</button>
                   <div class="erp-prod-meta">
                     <span v-if="row.storeId || session.canManage">{{ storeLabel(row) }}</span>
-                    <span v-if="row.sku || row.sourceId">{{ row.sku || '#' + row.sourceId }}</span>
+                    <CopyChip v-if="row.sku || row.sourceId" :text="row.sku || '#' + row.sourceId" />
                     <span>{{ t('{skuCount} 个 SKU', { skuCount: row.skuCount || 1 }) }}</span>
                     <a v-if="row.sourceLink && row.sourceLink !== '#'" :href="row.sourceLink" target="_blank" rel="noopener noreferrer">{{ t('货源 ↗') }}</a>
                     <span v-else-if="row.platform && row.platform !== 'manual'">{{ row.platform }}</span>
@@ -135,9 +129,10 @@
               <span class="time-text">{{ displayTime(row.claimedAt || row.createdAt) }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="t('操作')" :width="canDelete || canPublish ? (readOnly ? 180 : 155) : 106" :fixed="wide ? 'right' : false" align="center">
+          <el-table-column :label="t('操作')" :width="canDelete || canPublish ? (readOnly ? 180 : 196) : 136" :fixed="wide ? 'right' : false" align="center">
             <template #default="{ row }">
               <div class="row-actions">
+                <el-button v-if="!readOnly" link @click="showDetail(String(row.id))">{{ t('速览') }}</el-button>
                 <el-button link type="primary" @click="openEditor(row)">{{ readOnly ? t('查看详情') : t('编辑') }}</el-button>
                 <template v-if="canPublish || canDelete">
                   <el-button v-if="canPublish" link type="primary" @click="openPublishDialog([row.id])">{{ t('上架') }}</el-button>
@@ -151,6 +146,13 @@
         </el-table>
       </div>
 
+      <div v-if="selectedIds.length" class="erp-batch-dock">
+        <span class="dock-count">{{ t('已选') }} {{ selectedIds.length }} {{ t('件') }}</span>
+        <el-button v-if="session.canManage" size="small" @click="assignStoreId = ''; assignOpen = true">{{ t('分配店铺') }}</el-button>
+        <el-button v-if="canPublish" type="primary" plain size="small" @click="openPublishDialog(selectedIds)">{{ t('批量上架') }}</el-button>
+        <el-button v-if="canDelete" type="danger" plain size="small" @click="handleBatchDelete">{{ t('批量删除') }}</el-button>
+      </div>
+
       <div class="erp-pagination">
         <span>{{ activeFilter || query.keyword ? t('共 {total} 件符合条件', { total }) : t('共 {total} 件商品', { total }) }}</span>
         <el-pagination v-model:current-page="query.page" v-model:page-size="query.pageSize"
@@ -159,22 +161,32 @@
       </div>
     </div>
 
-    <el-drawer v-if="readOnly" v-model="detailOpen" :title="t('商品详情')" size="min(440px, 95vw)" @closed="closeDetail">
+    <el-drawer v-model="detailOpen" :title="t('商品详情')" size="min(460px, 95vw)" @closed="closeDetail">
       <div v-loading="detailLoading" style="min-height: 180px">
         <template v-if="detail">
           <div class="detail-summary">
             <ProductThumb :src="detail.images?.[0]" />
-            <div><h2>{{ detail.title }}</h2><span>{{ detail.sku }}</span></div>
+            <div>
+              <h2>{{ detail.title }}</h2>
+              <CopyChip v-if="detail.sku" :text="detail.sku" />
+            </div>
           </div>
           <dl class="detail-fields">
-            <dt>{{ t('发布状态') }}</dt><dd>{{ statusLabel(detail.publishStatus || detail.status) }}</dd>
+            <dt>{{ t('发布状态') }}</dt><dd><span class="state" :class="statusTagType(detail.publishStatus || detail.status)">{{ statusLabel(detail.publishStatus || detail.status) }}</span></dd>
             <dt>{{ t('商品类目') }}</dt><dd>{{ detail.category || t('未选择') }}</dd>
-            <dt>{{ t('售价') }}</dt><dd>{{ priceOf(detail) }}</dd>
-            <dt>{{ t('库存') }}</dt><dd>{{ detail.stock ?? '—' }}</dd>
-            <dt>{{ t('重量') }}</dt><dd>{{ detail.weight != null ? detail.weight + ' g' : '—' }}</dd>
-            <dt>{{ t('采集时间') }}</dt><dd>{{ displayTime(detail.createdAt) }}</dd>
+            <dt>{{ t('售价') }}</dt><dd class="mono">{{ priceOf(detail) }}</dd>
+            <dt>{{ t('库存') }}</dt><dd class="mono">{{ detail.stock ?? '—' }}</dd>
+            <dt>{{ t('重量') }}</dt><dd class="mono">{{ detail.weight != null ? detail.weight + ' g' : '—' }}</dd>
+            <dt>{{ t('采集时间') }}</dt><dd class="mono">{{ displayTime(detail.createdAt) }}</dd>
+            <template v-if="detail.note"><dt>{{ t('备注') }}</dt><dd>{{ detail.note }}</dd></template>
           </dl>
-          <el-button v-if="session.can('publish.read') && detail.publishStatus === 'failed'" type="primary" plain size="default" @click="showIssue">{{ t('查看上架反馈') }}</el-button>
+          <div class="detail-actions">
+            <el-button v-if="!readOnly" type="primary" @click="detailOpen = false; router.push('/collect/edit/' + encodeURIComponent(detail.id))">
+              {{ t('进入完整编辑') }}
+            </el-button>
+            <el-button v-if="canPublish" @click="detailOpen = false; openPublishDialog([detail.id])">{{ t('上架') }}</el-button>
+            <el-button v-if="session.can('publish.read') && detail.publishStatus === 'failed'" type="primary" plain @click="showIssue">{{ t('查看上架反馈') }}</el-button>
+          </div>
         </template>
         <p v-else-if="!detailLoading">{{ t('找不到该商品，请刷新采集箱。') }}</p>
       </div>
@@ -212,6 +224,7 @@ import DraftTools from '@/components/DraftTools.vue'
 import ListDisplay from '@/components/ListDisplay.vue'
 import PublishCheck from '@/components/PublishCheck.vue'
 import ProductThumb from '@/components/ProductThumb.vue'
+import CopyChip from '@/components/CopyChip.vue'
 import { displayTime } from '@/composables/workbenchTime'
 
 defineOptions({ name: 'Collect' })
@@ -426,8 +439,8 @@ function openPublishDialog(ids: string[]) {
 .stack small { color:var(--erp-text-muted); font-size:12px; }
 .stack strong { font-size:14px; font-weight:600; }
 .cat-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.state { --tone:var(--erp-text-secondary); display:inline-flex; gap:6px; align-items:center; line-height:24px;
-  border-radius:6px; padding:0 9px; font-size:12px; background:color-mix(in srgb,var(--tone) 8%,transparent); color:var(--tone); }
+.state { --tone:var(--erp-text-secondary); display:inline-flex; gap:5px; align-items:center; line-height:22px;
+  border-radius:999px; padding:0 9px; font-size:12px; font-weight:500; background:color-mix(in srgb,var(--tone) 10%,transparent); color:var(--tone); }
 .state::before { content:''; height:6px; width:6px; border-radius:50%; background:currentColor; }
 .state.danger { --tone:var(--erp-red); }
 .state.success { --tone:var(--erp-green); }
@@ -438,8 +451,9 @@ function openPublishDialog(ids: string[]) {
 .remove:hover { color:var(--erp-red); }
 .row-actions { justify-content:center; flex-wrap:wrap; gap:5px 8px; }
 .row-actions .el-button { margin:0; font-size:13px; }
-.detail-summary { --thumb-size:86px; padding-bottom:16px; border-bottom:1px solid var(--erp-border); }
-.detail-summary h2 { font-size:17px; margin:0 0 7px; }
-.detail-fields { display:grid; grid-template-columns:100px 1fr; gap:20px; padding:12px 0; font-size:14px; color:var(--erp-text-muted); }
+.detail-summary { --thumb-size:78px; padding-bottom:14px; border-bottom:1px solid var(--erp-border-light); }
+.detail-summary h2 { font-size:15.5px; font-weight:600; margin:0 0 6px; line-height:1.4; }
+.detail-fields { display:grid; grid-template-columns:92px 1fr; gap:14px 16px; padding:14px 0; font-size:13px; color:var(--erp-text-muted); align-items:center; }
 .detail-fields dd { margin:0; text-align:right; color:var(--erp-text); }
+.detail-actions { display:flex; gap:8px; flex-wrap:wrap; padding-top:12px; border-top:1px solid var(--erp-border-light); }
 </style>

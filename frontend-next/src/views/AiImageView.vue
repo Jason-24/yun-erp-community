@@ -1,5 +1,8 @@
 <template>
   <div class="erp-page erp-page--scroll">
+    <header class="erp-heading">
+      <h1>{{ t('AI 图片') }}</h1>
+    </header>
     <AiProviderStatus images />
     <div class="ai-img-grid">
       <div class="erp-card">

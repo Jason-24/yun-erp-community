@@ -94,7 +94,7 @@
                     {{ row.title || t('未命名商品') }}
                   </button>
                   <div class="erp-prod-meta">
-                    <span v-if="row.offerId" class="mono">Offer: {{ row.offerId }}</span>
+                    <CopyChip v-if="row.offerId" :text="row.offerId" />
                     <span v-if="row.storeName">{{ row.storeName }}</span>
                   </div>
                 </div>
@@ -180,6 +180,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import ProductThumb from '@/components/ProductThumb.vue'
+import CopyChip from '@/components/CopyChip.vue'
 import ListDisplay from '@/components/ListDisplay.vue'
 import { currencySymbol } from '@/api/client'
 import { useAppStore } from '@/stores/app'

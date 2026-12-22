@@ -1,5 +1,12 @@
 <template>
   <div class="erp-page">
+    <header class="erp-heading">
+      <h1>{{ t('类目资料') }}</h1>
+      <div class="erp-heading-actions">
+        <el-button :loading="syncingJob === 'category_tree_sync'" @click="triggerSync('category_tree_sync')">{{ t('同步类目树') }}</el-button>
+        <el-button type="primary" :loading="syncingJob === 'category_attrs_sync'" @click="triggerSync('category_attrs_sync')">{{ t('同步在用属性') }}</el-button>
+      </div>
+    </header>
     <div class="erp-card erp-card--table">
       <div class="erp-status-bar">
         <div class="erp-status-tabs">
@@ -9,10 +16,6 @@
           <button type="button" class="erp-status-tab" :class="{ 'is-active': tab === 'attributes' }" @click="switchTab('attributes')">
             {{ t('类目属性库') }}
           </button>
-        </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap">
-          <el-button size="small" :loading="syncingJob === 'category_tree_sync'" @click="triggerSync('category_tree_sync')">{{ t('同步类目树') }}</el-button>
-          <el-button size="small" type="primary" plain :loading="syncingJob === 'category_attrs_sync'" @click="triggerSync('category_attrs_sync')">{{ t('同步在用属性') }}</el-button>
         </div>
       </div>
 
@@ -38,18 +41,12 @@
             </el-table-column>
             <el-table-column prop="description_category_id" label="Category ID" width="135">
               <template #default="{ row }">
-                <button v-if="row.description_category_id" type="button" class="copy-id mono" :title="t('点击复制')" @click="copyId(row.description_category_id)">
-                  {{ row.description_category_id }}
-                </button>
-                <span v-else class="mono">—</span>
+                <CopyChip :text="row.description_category_id" />
               </template>
             </el-table-column>
             <el-table-column prop="type_id" label="Type ID" width="115">
               <template #default="{ row }">
-                <button v-if="row.type_id" type="button" class="copy-id mono" :title="t('点击复制')" @click="copyId(row.type_id)">
-                  {{ row.type_id }}
-                </button>
-                <span v-else class="mono">—</span>
+                <CopyChip :text="row.type_id" />
               </template>
             </el-table-column>
             <el-table-column prop="category_name_zh" :label="t('中文名称')" min-width="180" />
@@ -89,11 +86,9 @@
 
         <div class="erp-table-wrap" v-loading="loading">
           <el-table :data="attrRows" height="100%">
-            <el-table-column prop="attribute_id" :label="t('属性 ID')" width="100">
+            <el-table-column prop="attribute_id" :label="t('属性 ID')" width="110">
               <template #default="{ row }">
-                <button type="button" class="copy-id mono" :title="t('点击复制')" @click="copyId(row.attribute_id)">
-                  {{ row.attribute_id }}
-                </button>
+                <CopyChip :text="row.attribute_id" />
               </template>
             </el-table-column>
             <el-table-column prop="name" :label="t('属性名称')" min-width="220" />
@@ -158,6 +153,7 @@ import { t } from '@/i18n'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { erpApi } from '@/api/erp'
+import CopyChip from '@/components/CopyChip.vue'
 import { useProductListLayout } from '@/composables/useProductListLayout'
 
 defineOptions({ name: 'OzonData' })

@@ -16,8 +16,8 @@
       <div class="editor-header-actions">
         <span class="shortcut-tip">{{ attrLoading ? t('正在加载类目属性…') : t('Ctrl+S 暂存') }}</span>
         <el-button size="small" :disabled="attrLoading" :loading="saving" @click="saveDraft(false)">{{ t('暂存草稿') }}</el-button>
-        <el-button type="primary" size="small" :disabled="attrLoading" :loading="saving" @click="saveDraft(true)">{{ t('保存并关闭') }}</el-button>
-        <el-button v-if="session.can('publish.submit')" type="success" size="small" :disabled="attrLoading" :loading="saving" @click="openPublish">{{ t('保存并上架') }}</el-button>
+        <el-button :type="session.can('publish.submit') ? undefined : 'primary'" size="small" :disabled="attrLoading" :loading="saving" @click="saveDraft(true)">{{ t('保存并关闭') }}</el-button>
+        <el-button v-if="session.can('publish.submit')" type="primary" size="small" :disabled="attrLoading" :loading="saving" @click="openPublish">{{ t('保存并上架') }}</el-button>
       </div>
     </div>
 
@@ -165,75 +165,150 @@
 
             <el-empty v-else-if="!visibleAttrs.length" :description="t('当前筛选条件下没有属性')" :image-size="60" />
 
-            <el-form v-else label-width="175px" label-position="right" class="attr-grid">
-              <el-form-item
-                v-for="attr in visibleAttrs"
-                :key="attr.id"
-                :required="Boolean(attr.required)"
-                class="attr-item-cell"
-                :class="{
-                  'is-attr-missing': attr.required && isAttrEmpty(attr),
-                  'erp-focus-pulse': focusedTarget === `attr-${attr.id}`,
-                }"
-              >
-                <template #label>
-                  <span class="attr-label-text" :title="attr.description || attr.name">
-                    {{ attr.name_zh || attr.name }}
-                  </span>
-                </template>
+            <div v-else class="attr-groups">
+              <section v-if="visibleRequiredAttrs.length" class="attr-group-box">
+                <header class="attr-group-head">
+                  <strong>{{ t('必填属性') }}</strong>
+                  <span class="tab-badge" :class="{ 'is-err': missingRequiredAttrs.length }">{{ visibleRequiredAttrs.length }}</span>
+                </header>
+                <el-form label-width="175px" label-position="right" class="attr-grid">
+                  <el-form-item
+                    v-for="attr in visibleRequiredAttrs"
+                    :key="attr.id"
+                    :required="true"
+                    class="attr-item-cell"
+                    :class="{
+                      'is-attr-missing': isAttrEmpty(attr),
+                      'erp-focus-pulse': focusedTarget === `attr-${attr.id}`,
+                    }"
+                  >
+                    <template #label>
+                      <span class="attr-label-text" :title="attr.description || attr.name">
+                        {{ attr.name_zh || attr.name }}
+                      </span>
+                    </template>
+                    <el-select
+                      v-if="Number(attr.dictionary_id) > 0"
+                      v-model="attrValues[attr.id]"
+                      :multiple="Boolean(attr.is_collection)"
+                      filterable
+                      remote
+                      reserve-keyword
+                      clearable
+                      :remote-method="(q: string) => searchAttrOptions(attr, q)"
+                      :loading="Boolean(attrOptionLoading[attr.id])"
+                      :placeholder="t('输入关键词搜索选项')"
+                      style="width: 100%"
+                      @visible-change="(open: boolean) => open && ensureAttrOptions(attr)"
+                      @change="markDirty"
+                    >
+                      <el-option
+                        v-for="opt in attrOptions[attr.id] || []"
+                        :key="opt.value_id"
+                        :label="opt.value"
+                        :value="opt.value_id"
+                      />
+                    </el-select>
+                    <el-radio-group
+                      v-else-if="attr.type === 'boolean' || attr.type === 'Boolean'"
+                      v-model="attrValues[attr.id]"
+                      @change="markDirty"
+                    >
+                      <el-radio value="true">{{ t('是 (Да)') }}</el-radio>
+                      <el-radio value="false">{{ t('否 (Нет)') }}</el-radio>
+                    </el-radio-group>
+                    <el-input-number
+                      v-else-if="['Integer', 'Decimal', 'number'].includes(attr.type)"
+                      v-model="attrValues[attr.id]"
+                      style="width: 100%"
+                      controls-position="right"
+                      @change="markDirty"
+                    />
+                    <el-input
+                      v-else
+                      v-model="attrValues[attr.id]"
+                      :placeholder="attr.description ? attr.description.slice(0, 40) : t('请输入属性值')"
+                      @input="markDirty"
+                    />
+                  </el-form-item>
+                </el-form>
+              </section>
 
-                <!-- Dictionary Select (Single / Multiple with Remote Search) -->
-                <el-select
-                  v-if="Number(attr.dictionary_id) > 0"
-                  v-model="attrValues[attr.id]"
-                  :multiple="Boolean(attr.is_collection)"
-                  filterable
-                  remote
-                  reserve-keyword
-                  clearable
-                  :remote-method="(q: string) => searchAttrOptions(attr, q)"
-                  :loading="Boolean(attrOptionLoading[attr.id])"
-                  :placeholder="t('输入关键词搜索选项')"
-                  style="width: 100%"
-                  @visible-change="(open: boolean) => open && ensureAttrOptions(attr)"
-                  @change="markDirty"
+              <section v-if="visibleOptionalAttrs.length" class="attr-group-box">
+                <button
+                  type="button"
+                  class="attr-group-toggle"
+                  :aria-expanded="optionalOpen || Boolean(attrSearch.trim())"
+                  @click="optionalOpen = !optionalOpen"
                 >
-                  <el-option
-                    v-for="opt in attrOptions[attr.id] || []"
-                    :key="opt.value_id"
-                    :label="opt.value"
-                    :value="opt.value_id"
-                  />
-                </el-select>
-
-                <!-- Boolean -->
-                <el-radio-group
-                  v-else-if="attr.type === 'boolean' || attr.type === 'Boolean'"
-                  v-model="attrValues[attr.id]"
-                  @change="markDirty"
+                  <strong>{{ t('选填属性') }}</strong>
+                  <span class="tab-badge">{{ visibleOptionalAttrs.length }}</span>
+                  <span class="toggle-caret">{{ optionalOpen || Boolean(attrSearch.trim()) ? '▾' : '▸' }}</span>
+                </button>
+                <el-form
+                  v-if="optionalOpen || Boolean(attrSearch.trim()) || !visibleRequiredAttrs.length"
+                  label-width="175px"
+                  label-position="right"
+                  class="attr-grid"
                 >
-                  <el-radio value="true">{{ t('是 (Да)') }}</el-radio>
-                  <el-radio value="false">{{ t('否 (Нет)') }}</el-radio>
-                </el-radio-group>
-
-                <!-- Numeric -->
-                <el-input-number
-                  v-else-if="['Integer', 'Decimal', 'number'].includes(attr.type)"
-                  v-model="attrValues[attr.id]"
-                  style="width: 100%"
-                  controls-position="right"
-                  @change="markDirty"
-                />
-
-                <!-- Text -->
-                <el-input
-                  v-else
-                  v-model="attrValues[attr.id]"
-                  :placeholder="attr.description ? attr.description.slice(0, 40) : t('请输入属性值')"
-                  @input="markDirty"
-                />
-              </el-form-item>
-            </el-form>
+                  <el-form-item
+                    v-for="attr in visibleOptionalAttrs"
+                    :key="attr.id"
+                    class="attr-item-cell"
+                    :class="{ 'erp-focus-pulse': focusedTarget === `attr-${attr.id}` }"
+                  >
+                    <template #label>
+                      <span class="attr-label-text" :title="attr.description || attr.name">
+                        {{ attr.name_zh || attr.name }}
+                      </span>
+                    </template>
+                    <el-select
+                      v-if="Number(attr.dictionary_id) > 0"
+                      v-model="attrValues[attr.id]"
+                      :multiple="Boolean(attr.is_collection)"
+                      filterable
+                      remote
+                      reserve-keyword
+                      clearable
+                      :remote-method="(q: string) => searchAttrOptions(attr, q)"
+                      :loading="Boolean(attrOptionLoading[attr.id])"
+                      :placeholder="t('输入关键词搜索选项')"
+                      style="width: 100%"
+                      @visible-change="(open: boolean) => open && ensureAttrOptions(attr)"
+                      @change="markDirty"
+                    >
+                      <el-option
+                        v-for="opt in attrOptions[attr.id] || []"
+                        :key="opt.value_id"
+                        :label="opt.value"
+                        :value="opt.value_id"
+                      />
+                    </el-select>
+                    <el-radio-group
+                      v-else-if="attr.type === 'boolean' || attr.type === 'Boolean'"
+                      v-model="attrValues[attr.id]"
+                      @change="markDirty"
+                    >
+                      <el-radio value="true">{{ t('是 (Да)') }}</el-radio>
+                      <el-radio value="false">{{ t('否 (Нет)') }}</el-radio>
+                    </el-radio-group>
+                    <el-input-number
+                      v-else-if="['Integer', 'Decimal', 'number'].includes(attr.type)"
+                      v-model="attrValues[attr.id]"
+                      style="width: 100%"
+                      controls-position="right"
+                      @change="markDirty"
+                    />
+                    <el-input
+                      v-else
+                      v-model="attrValues[attr.id]"
+                      :placeholder="attr.description ? attr.description.slice(0, 40) : t('请输入属性值')"
+                      @input="markDirty"
+                    />
+                  </el-form-item>
+                </el-form>
+              </section>
+            </div>
           </div>
         </el-tab-pane>
 
@@ -341,7 +416,7 @@
               </span>
             </div>
 
-            <el-table :data="form.skus" border size="small" style="width: 100%">
+            <el-table :data="form.skus" border size="small" class="sku-sheet" style="width: 100%">
               <el-table-column :label="t('图片')" width="76" align="center" fixed="left">
                 <template #default="{ row, $index }">
                   <div
@@ -392,6 +467,20 @@
               <el-table-column :label="t('划线价')" width="100">
                 <template #default="{ row }">
                   <el-input-number v-model="row.oldPrice" :min="0" :precision="2" :controls="false" style="width: 100%" />
+                </template>
+              </el-table-column>
+
+              <el-table-column :label="t('预估毛利')" width="128" align="right">
+                <template #default="{ row }">
+                  <span
+                    v-if="skuMargin(row)"
+                    class="margin-pill mono"
+                    :class="`tone-${skuMargin(row)!.tone}`"
+                    :title="t('折合售价减货源价（未扣佣金与物流），参考汇率 1 CNY = {rate} RUB', { rate: exchangeRate })"
+                  >
+                    ¥{{ skuMargin(row)!.profit.toFixed(1) }} · {{ skuMargin(row)!.pct.toFixed(0) }}%
+                  </span>
+                  <span v-else class="margin-empty">—</span>
                 </template>
               </el-table-column>
 
@@ -684,6 +773,34 @@ const visibleAttrs = computed(() => {
   }
   return list
 })
+
+const optionalOpen = ref(false)
+const visibleRequiredAttrs = computed(() => visibleAttrs.value.filter((a) => a.required))
+const visibleOptionalAttrs = computed(() => visibleAttrs.value.filter((a) => !a.required))
+
+const exchangeRate = ref(12.5)
+let rateLoaded = false
+watch(activeTab, async (tab) => {
+  if (tab !== 'skus' || rateLoaded) return
+  rateLoaded = true
+  try {
+    const res = await erpApi.getExchangeRate()
+    if (res.code === 200 && Number(res.data?.rate) > 0) exchangeRate.value = Number(res.data.rate)
+  } catch {
+    // Keep fallback rate silently when offline.
+  }
+})
+
+function skuMargin(row: any): { profit: number; pct: number; tone: 'success' | 'warning' | 'danger' } | null {
+  const price = Number(row.price)
+  const cost = Number(row.sourcePrice)
+  if (!(price > 0) || !(cost > 0) || !(exchangeRate.value > 0)) return null
+  const revCny = price / exchangeRate.value
+  const profit = revCny - cost
+  const pct = (profit / revCny) * 100
+  const tone = pct < 20 ? 'danger' : pct < 35 ? 'warning' : 'success'
+  return { profit, pct, tone }
+}
 
 const allProductImages = computed(() => {
   const set = new Set<string>()
@@ -1350,7 +1467,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 14px;
+  padding: 10px 18px;
   background: var(--erp-surface);
   border-bottom: 1px solid var(--erp-border-light);
   flex-shrink: 0;
@@ -1379,7 +1496,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: 14.5px;
+  font-weight: 600;
 }
 
 .shortcut-tip {
@@ -1393,15 +1511,15 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 14px;
-  background: color-mix(in srgb, var(--erp-yellow) 9%, var(--erp-surface));
+  padding: 8px 18px;
+  background: var(--erp-yellow-soft);
   border-bottom: 1px solid var(--erp-border);
   flex-shrink: 0;
   font-size: 12px;
 }
 
 .preflight-bar.is-ready {
-  background: color-mix(in srgb, var(--erp-green) 9%, var(--erp-surface));
+  background: var(--erp-green-soft);
 }
 
 .preflight-left {
@@ -1462,7 +1580,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 10px 12px 12px;
+  padding: 14px 18px 18px;
 }
 
 .editor-tabs {
@@ -1472,8 +1590,35 @@ onBeforeUnmount(() => {
   flex-direction: column;
   background: var(--erp-surface);
   border: 1px solid var(--erp-border);
-  border-radius: 6px;
+  border-radius: 10px;
+  box-shadow: var(--erp-shadow-xs);
   overflow: hidden;
+}
+
+/* Spreadsheet-like SKU Grid: borderless at rest, crisp focus/hover frame */
+.sku-sheet :deep(.el-table__cell) {
+  padding: 4px 0;
+}
+.sku-sheet :deep(.cell) {
+  padding: 0 6px;
+}
+.sku-sheet :deep(.el-input__wrapper) {
+  background: transparent;
+  box-shadow: none;
+  padding: 0 6px;
+  border-radius: 5px;
+}
+.sku-sheet :deep(.el-input__wrapper:hover) {
+  background: var(--erp-surface-subtle);
+  box-shadow: 0 0 0 1px var(--erp-border) inset;
+}
+.sku-sheet :deep(.el-input__wrapper.is-focus) {
+  background: var(--erp-surface);
+  box-shadow: 0 0 0 1px var(--erp-blue) inset, 0 0 0 2px var(--erp-blue-soft);
+}
+.sku-sheet :deep(.el-input-number .el-input__inner) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .editor-tabs :deep(.el-tabs__header) {
@@ -1556,6 +1701,70 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px 24px;
+}
+
+.attr-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.attr-group-box {
+  border: 1px solid var(--erp-border-light);
+  border-radius: 9px;
+  padding: 12px 14px 4px;
+  background: var(--erp-surface-subtle);
+}
+
+.attr-group-head,
+.attr-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--erp-text);
+}
+
+.attr-group-toggle {
+  width: 100%;
+  padding: 0 0 8px;
+  margin-bottom: 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.toggle-caret {
+  margin-left: auto;
+  color: var(--erp-text-muted);
+  font-size: 12px;
+}
+
+.margin-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.margin-pill.tone-success {
+  background: var(--erp-green-soft);
+  color: var(--erp-green);
+}
+.margin-pill.tone-warning {
+  background: var(--erp-yellow-soft);
+  color: var(--erp-yellow);
+}
+.margin-pill.tone-danger {
+  background: var(--erp-red-soft);
+  color: var(--erp-red);
+}
+.margin-empty {
+  color: var(--erp-text-muted);
 }
 
 .attr-label-text {

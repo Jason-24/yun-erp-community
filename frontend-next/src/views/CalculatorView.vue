@@ -1,13 +1,16 @@
 <template>
   <div class="erp-page erp-page--scroll">
+    <header class="erp-heading">
+      <div class="page-head-title">
+        <h1>{{ t('定价计算器') }}</h1>
+        <span class="head-sub mono">{{ t('系统汇率 1 CNY = {value} RUB', { value: exchangeRate ?? '—' }) }}</span>
+      </div>
+    </header>
     <div class="calc-grid">
       <!-- Left: Input Form -->
       <div class="erp-card">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px">
           <strong style="font-size: 14px">{{ t('Ozon 定价与利润测算') }}</strong>
-          <el-tag size="small" type="info" effect="light" class="mono">
-            {{ t('系统汇率 1 CNY = {value} RUB', { value: exchangeRate ?? '—' }) }}
-          </el-tag>
         </div>
 
         <el-form label-position="top" size="small">
