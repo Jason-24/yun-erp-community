@@ -14,7 +14,7 @@
             @click="switchStatus(tab.value)"
           >
             <span>{{ tab.label }}</span>
-            <span class="erp-tab-count">{{ tab.count }}</span>
+            <span v-if="tab.count!==''" class="erp-tab-count">{{ tab.count }}</span>
           </button>
         </div>
 
@@ -44,6 +44,7 @@
           <el-button text :disabled="!query.status && !query.keyword" @click="resetFilters">重置</el-button>
         </div>
         <div v-if="!session.readOnly" class="erp-toolbar-right">
+          <PriceLimits v-if="canPrice" />
           <OnlineBatch v-if="(canPrice || canStock) && !compactList" :items="selected" :query="query" @refresh="afterBatch" />
           <span style="font-size: 12px; color: var(--erp-text-muted)">
             当前店铺：<strong>{{ appStore.activeStore?.alias || '全部店铺' }}</strong>
@@ -184,6 +185,7 @@ import { useProductListLayout } from '@/composables/useProductListLayout'
 import { usePagedList } from '@/composables/usePagedList'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import OnlineBatch from '@/components/OnlineBatch.vue'
+import PriceLimits from '@/components/PriceLimits.vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import ProductThumb from '@/components/ProductThumb.vue'
@@ -238,6 +240,7 @@ const statusTabs = computed(() => [
   { label: '全部在线', value: '', count: stats.value.total ?? total.value },
   { label: '在售中', value: 'onsale', count: stats.value.onsale ?? 0 },
   { label: '准备销售', value: 'ready', count: stats.value.ready ?? 0 },
+  { label: '待补货 ≤5', value: 'low_stock', count: query.status === 'low_stock' ? total.value : '' },
   { label: '已下架/归档', value: 'archived', count: stats.value.archived ?? 0 },
   { label: '异常', value: 'failed', count: stats.value.failed ?? 0 },
 ])

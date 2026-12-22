@@ -3,7 +3,9 @@
 工作台仪表盘聚合 API
 为前端首页提供真实的统计数据、最近活动和系统状态，避免使用假数据
 """
-from flask import Blueprint, g
+from flask import Blueprint, g, request
+from services.overview import overview
+from utils.response import error_response
 from models.product import Product, PublishRecord
 from models.online_product import OnlineProduct
 from models.account import Store
@@ -34,11 +36,23 @@ def get_dashboard_stats():
 
     products = Product.find_all() if can('products.read') else []
     records = PublishRecord.find_all() if can('publish.read') else []
+    selected = request.args.get('storeId') or None
+    if selected:
+        shop = Store.find_by_id(selected) if selected.isdecimal() else None
+        if not shop:
+            return error_response('店铺不可用，请重新选择', 400)
+        remote = str(shop['store_id'])
+        records = [r for r in records if str(r.get('storeId')) == remote]
+        from utils.store_scope import product_filter
+        from db import query
+        clause, args = product_filter(remote)
+        ids = {row['id'] for row in query('SELECT id FROM products WHERE ' + clause, args)}
+        products = [p for p in products if p['id'] in ids]
 
     # ===== 统计卡数据 =====
     today_collected = _count_today_collected(products)
     pending_publish = _count_pending_publish(products)
-    published_total = _count_published() if can('online.read') else 0
+    published_total = _count_published(selected) if can('online.read') else 0
     failed_publish = _count_failed_publish(records)
 
     ai_config = get_ai_config()
@@ -99,7 +113,7 @@ def get_dashboard_stats():
         {'key': 'collector', 'label': '采集服务', 'status': 'ok', 'text': '正常'},
     ]
     try:
-        stores = Store.find_all()
+        stores = [shop] if selected else Store.find_all()
         active = sum(1 for store in stores if store.get('auth_status') == 'active')
         system_status.insert(1, {
             'key': 'stores', 'label': '店铺授权',
@@ -123,6 +137,7 @@ def get_dashboard_stats():
             item['sku'] = product['sku']
 
     return success_response(data={
+        'business': overview(g.permissions, selected) if 'permissions' in g else {},
         'metrics': metrics,
         'activities': activities,
         'todos': visible,
@@ -149,10 +164,10 @@ def _count_pending_publish(products=None):
         return 0
 
 
-def _count_published():
+def _count_published(selected=None):
     """在线商品列表中的商品总数。"""
     try:
-        stats = OnlineProduct.get_stats()
+        stats = OnlineProduct.get_stats(selected) if selected else OnlineProduct.get_stats()
         return stats.get('total', 0)
     except Exception:
         return 0

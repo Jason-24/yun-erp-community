@@ -226,7 +226,10 @@ class OnlineProduct:
         scope, params = local_filter()
         conditions = [scope] if scope else []
         if filters:
-            if filters.get('status'):
+            if filters.get('status') == 'low_stock':
+                from services.overview import LOW_STOCK
+                conditions.append(LOW_STOCK)
+            elif filters.get('status'):
                 conditions.append("status = ?")
                 params.append(filters['status'])
             if filters.get('group'):

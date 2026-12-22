@@ -2,14 +2,16 @@
 <template>
   <section class="home">
     <header class="erp-heading">
-      <div class="title"><h1>运营概览</h1><span>{{ today }}</span></div>
+      <div class="title"><h1>运营概览</h1><span>{{ app.activeStore?.alias || '全部店铺' }} · {{ today }}</span></div>
       <div class="erp-heading-actions">
-        <span v-if="updated" class="last-update">{{ updated }} 更新</span>
+        <span v-if="updated" class="last-update">{{ updated }} 读取本地数据</span>
+        <el-button @click="router.push('/tasks')">任务中心</el-button>
         <el-button :icon="Refresh" :loading="loading" @click="loadData">刷新</el-button>
       </div>
     </header>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" />
+    <BusinessOverview v-if="business && Object.keys(business).length" :data="business" />
     <div v-if="cards.length" v-loading="loading" class="metrics">
       <button v-for="card in cards" :key="card.key" class="metric" :class="card.key"
         @click="router.push(card.to)">
@@ -90,7 +92,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onActivated, ref } from 'vue'
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
+import BusinessOverview, { type Business } from '@/components/BusinessOverview.vue'
+import { useAppStore } from '@/stores/app'
 import { useSessionStore } from '@/stores/session'
 import { useRouter } from 'vue-router'
 import {
@@ -104,6 +108,9 @@ import { displayTime } from '@/composables/workbenchTime'
 defineOptions({ name: 'Home' })
 
 const router = useRouter()
+const app = useAppStore()
+const business = ref<Business>()
+let active = false, version = 0
 const session = useSessionStore()
 const readOnly = computed(() => !session.can('products.write'))
 const loading = ref(false)
@@ -151,15 +158,18 @@ const cards = computed(() => definitions.filter(card => session.canVisit(router.
 }))
 
 async function loadData() {
-  if (loading.value) return
+  const id = ++version
+  if (!active || app.activeStorePk===null) return
   loading.value = true
   error.value = ''
   try {
-    const res = await erpApi.getDashboardStats()
+    const res = await erpApi.getDashboardStats(app.activeStorePk)
+    if (version!==id) return
     if (res.code !== 200 || !res.data) {
       error.value = res.msg || '工作台加载失败，请刷新重试'
       return
     }
+    business.value = res.data.business
     metrics.value = res.data.metrics || []
     todos.value = res.data.todos || []
     todoTotal.value = res.data.todoTotal ?? todos.value.length
@@ -169,9 +179,9 @@ async function loadData() {
     today.value = now.toLocaleDateString('zh-CN', { timeZone:'Asia/Shanghai', month:'long', day:'numeric', weekday:'long' }).replace('星期', ' · 星期')
     updated.value = now.toLocaleTimeString('zh-CN',{ timeZone:'Asia/Shanghai', hour:'2-digit', minute:'2-digit', hour12:false })
   } catch {
-    error.value = '无法连接工作台，请稍后刷新'
+    if (version===id) error.value = '无法连接工作台，请稍后刷新'
   } finally {
-    loading.value = false
+    if (version===id) loading.value = false
   }
 }
 
@@ -184,7 +194,14 @@ function openItem(item: WorkItem) {
     router.push('/collect/edit/' + encodeURIComponent(item.id))
   }
 }
-onActivated(loadData)
+watch(()=>app.activeStorePk,()=>{
+  business.value=undefined
+  metrics.value=[]; todos.value=[]; activities.value=[]; systems.value=[]
+  todoTotal.value=0; updated.value=''
+  loadData()
+})
+onActivated(()=>{active=true; loadData()})
+onDeactivated(()=>{active=false; version++; loading.value=false})
 </script>
 
 <style scoped>

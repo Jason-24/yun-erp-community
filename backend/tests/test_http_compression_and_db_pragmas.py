@@ -31,6 +31,7 @@ class HttpCompressionAndDbPragmaTests(unittest.TestCase):
             ('app.FRONTEND_DIR', {'new': str(self.root)}),
             ('db.DB_PATH', {'new': self.db_file}),
             ('services.online_product_sync_service.recover_interrupted_runs', {}),
+            ('services.work_queue.recover', {}),
             ('services.scheduler_service.init_scheduler', {}),
             ('services.category_sync_service.init_sync_on_startup', {}),
             ('app._start_publish_status_poller', {}),

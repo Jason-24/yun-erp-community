@@ -839,10 +839,12 @@ def update_prices(prices_items, client_id=None, api_key=None):
     return _call_ozon_api('/v1/product/import/prices', {'prices': prices}, client_id, api_key)
 
 
-def read_offer_price(offer_id, client_id, api_key):
+def read_offer_price(offer_id, client_id, api_key, *, distinguish_missing=False):
     data = _call_ozon_api('/v5/product/info/prices', {
         'filter': {'offer_id': [str(offer_id)], 'visibility': 'ALL'}, 'limit': 1,
     }, client_id, api_key)
+    if distinguish_missing and data.get('items') == [] and data.get('total') == 0:
+        return None
     for row in data.get('items') or []:
         if isinstance(row, dict) and str(row.get('offer_id')) == str(offer_id):
             return row.get('price') or {}

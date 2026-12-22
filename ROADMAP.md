@@ -6,6 +6,9 @@
 
 | 使用场景 | 已实现的功能 | 如何体验或核对 |
 | --- | --- | --- |
+| 每日运营 | 首页查看已核对利润、待处理包裹和补货清单，按店铺维护 SKU 成本档案 | 按[操作指南](docs/operations.md)从七日利润图进入结算明细，核对 SKU 盈亏 |
+| 后台执行 | 批量改价、库存、订单及流水同步支持中断后继续和逐项结果 | [恢复与权限回归](backend/tests/test_seller_workflow.py)模拟进程中断、调价冲突及部分回执 |
+| 自动化运营 | 订单定时同步、按店铺设置最低售价和最大降幅、个人消息中心 | [自动化测试](backend/tests/test_automation.py)覆盖断网补拉、价格边界、消息归档和权限隔离 |
 | 第一次试用 | 独立的演示账号、5 个虚构商品和 1 条模拟审核失败记录 | 按[快速开始](README.md#快速开始)启动演示，查看采集箱和上架记录 |
 | 管理本机工作台 | 内置和自定义角色、店铺级权限、账号管理、操作日志、扩展配对与撤销，演示模式禁止配对和发布 | 阅读[安全说明](SECURITY.md)，查看[访问控制测试](backend/tests/test_release_access.py)和[浏览器测试](frontend-next/tests/permissions_browser.py) |
 | 本地部署 | 源码安装、Windows 便携包构建、Linux Compose 配置 | 参阅 [Windows 使用说明](README.md#windows-便携包)与 [Linux 使用说明](README.md#linux-本机运行-docker-compose) |

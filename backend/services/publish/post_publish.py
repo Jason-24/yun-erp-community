@@ -217,7 +217,7 @@ def update_published_product(product_id, updates, store_id=None):
     # 调用价格更新接口
     if prices_items:
         from models.account import Store
-        from services.online_price import checked_price, confirm_price
+        from services.online_price import checked_price, confirm_price, verify_before_write
         from services.ozon_api import read_offer_price
         store = Store.find_by_store_id(store_id)
         if not store or not store.get('currency'):
@@ -226,6 +226,7 @@ def update_published_product(product_id, updates, store_id=None):
         for row in prices_items:
             fields = {key: checked_price(value, key == 'old_price') for key, value in row['price'].items()}
             payloads.append(dict(fields, offer_id=row['offer_id'], currency_code=store['currency']))
+        verify_before_write(store, payloads, client_id, api_key)
         try:
             price_result = update_prices(payloads, client_id=client_id, api_key=api_key)
             for payload in payloads:

@@ -80,7 +80,7 @@ def enforce_stores(account, rule):
     body = data if isinstance(data, dict) else {}
     denied = error_response('无权访问该店铺或关联数据', 403)
 
-    if rule.startswith(('/api/online-products', '/api/warehouses', '/api/sales/', '/api/orders', '/api/finance', '/api/tasks')):
+    if rule.startswith(('/api/online-products', '/api/warehouses', '/api/sales/', '/api/orders', '/api/finance', '/api/tasks', '/api/dashboard/', '/api/messages')):
         selector = request.args.get('storeId') if request.method in ('GET', 'HEAD') else body.get('storeId')
         if selector not in (None, '') and not (selector == 'all' and rule == '/api/sales/stats'):
             if str(selector) not in local:

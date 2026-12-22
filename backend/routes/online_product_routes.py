@@ -534,7 +534,7 @@ def save_online_product_edit_data(item_id):
     product['offerId'] = expected_offer
     product['storeId'] = online_item.get('storeId')
     product['ozonProductId'] = online_item.get('ozonProductId')
-    client_id, api_key, _, _ = _get_store_info(online_item.get('storeId'))
+    client_id, api_key, _, shop_pk = _get_store_info(online_item.get('storeId'))
     if not client_id:
         return error_response('未配置 Ozon API 凭证', 409)
     try:
@@ -552,6 +552,9 @@ def save_online_product_edit_data(item_id):
             item.pop('_dictionary_warnings', None)
         # Keep recoverable edits even when Ozon rejects the submission.
         editor_cache.save_draft(item_id, product)
+        if shop_pk:
+            from services.online_price import verify_before_write
+            verify_before_write(Store.find_by_id(shop_pk), items, client_id, api_key)
         result = import_products(items, client_id=client_id, api_key=api_key)
     except (OzonAPIError, ValueError) as e:
         message = e.message if isinstance(e, OzonAPIError) else str(e)
@@ -785,14 +788,56 @@ def update_online_product(item_id):
     return success_response(data=updated, msg="商品信息已更新")
 
 
+@online_product_bp.get('/online-products/price-limits')
+@handle_errors
+def get_price_limits():
+    from services.online_price import price_limits
+    shop = Store.find_by_id(request.args.get('storeId'))
+    if not shop:
+        raise ValueError('请选择一家店铺')
+    return success_response(price_limits(shop['id']))
+
+
+@online_product_bp.put('/online-products/price-limits')
+@handle_errors
+def set_price_limits():
+    from decimal import Decimal
+    from db import execute
+    from services.online_price import checked_price, price_limits
+    from services.work_queue import now
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not {'minimum','max_drop'} <= data.keys():
+        raise ValueError('请填写调价保护规则')
+    shop = Store.find_by_id(data.get('storeId'))
+    if not shop or not shop['currency'] or shop['currency'] != data.get('currency'):
+        raise ValueError('请核对目标店铺及币种')
+    minimum = checked_price(data['minimum']) if data['minimum'] is not None else None
+    drop = checked_price(data['max_drop'], True) if data['max_drop'] is not None else None
+    if drop is not None and Decimal(drop) >= 100:
+        raise ValueError('最大降幅应在 0 至 99.99% 之间')
+    g.audit_store = shop['id']
+    g.audit_detail = f"最低 {minimum or '未设'} {shop['currency']}，最大降幅 {drop+'%' if drop else '未设'}"
+    if minimum is None and drop is None:
+        execute('DELETE FROM price_limits WHERE store_id=?', (shop['id'],))
+    else:
+        execute('''INSERT INTO price_limits(store_id,currency,minimum,max_drop,updated) VALUES(?,?,?,?,?)
+                   ON CONFLICT(store_id) DO UPDATE SET currency=excluded.currency,minimum=excluded.minimum,
+                   max_drop=excluded.max_drop,updated=excluded.updated''',
+                (shop['id'],shop['currency'],minimum,drop,now()))
+    return success_response(price_limits(shop['id']), '已保存调价保护')
+
+
 @online_product_bp.route('/online-products/<int:item_id>/price', methods=['PUT'])
 @handle_errors
 def update_online_product_price(item_id):
     """逐条验证调价回执和回读价格。"""
-    from services.online_price import checked_price, confirm_price
+    return apply_price(item_id, request.get_json(silent=True))
+
+
+def apply_price(item_id, data, batch=None):
+    from services.online_price import checked_price, confirm_price, verify_before_write
     from services.ozon_api import read_offer_price
 
-    data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return error_response('请求参数无效')
     with _editor_locks[item_id % len(_editor_locks)]:
@@ -816,7 +861,16 @@ def update_online_product_price(item_id):
             return error_response('未配置 Ozon API 凭证', 409)
         g.audit_store = store_id
         g.audit_detail = f"售价 {item.get('price')} → {fields['price']} {store['currency']}"
+        if batch:
+            if str(offer) != batch['offer'] or str(store_id) != str(batch['store']):
+                return error_response('店铺或货号已改变，请重新预览', 409)
         payload = dict(fields, offer_id=str(offer), currency_code=store['currency'])
+        try:
+            verify_before_write(store, [payload], client, secret, expected=data.get('expectedPrice'))
+        except ValueError as exc:
+            return error_response(str(exc), 409)
+        if batch:
+            batch['writing'] = True
         try:
             reply = update_prices([payload], client_id=client, api_key=secret)
         except OzonAPIError as exc:
@@ -835,7 +889,10 @@ def update_online_product_price(item_id):
 @handle_errors
 def update_online_product_stock(item_id):
     """Write only to a warehouse explicitly selected by the seller."""
-    data = request.get_json(silent=True)
+    return apply_stock(item_id, request.get_json(silent=True))
+
+
+def apply_stock(item_id, data, batch=None):
     if not isinstance(data, dict):
         return error_response('请求参数无效', 400)
     item = OnlineProduct.find_by_id(item_id)
@@ -843,6 +900,9 @@ def update_online_product_stock(item_id):
         return error_response("在线商品不存在", 404)
 
     store_id = item.get('storeId')
+    if batch and (str(store_id) != str(batch['store'])
+                  or str(item.get('ozonOfferId') or item.get('sku')) != batch['offer']):
+        return error_response('店铺或货号已改变，请重新预览', 409)
     g.audit_store = store_id
     if type(data.get('stock')) is int:
         g.audit_detail = f"目标库存 {data['stock']}"
@@ -864,6 +924,8 @@ def update_online_product_stock(item_id):
         inventory_requests = stock_requests(intent, item, client_id, api_key)
     except (ValueError, OzonAPIError) as error:
         return ozon_error_response(str(error), getattr(error, 'status_code', None) or 400)
+    if batch:
+        batch['writing'] = True
     result = submit_stock_requests(inventory_requests, client_id, api_key)
     try:
         draft = data.get('editorDraft')

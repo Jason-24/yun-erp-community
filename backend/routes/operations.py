@@ -3,7 +3,7 @@ import json
 import os
 from decimal import Decimal, InvalidOperation
 
-from flask import Blueprint, g, request
+from flask import Blueprint, current_app, g, request
 
 from db import query
 from models import store_warehouse
@@ -11,7 +11,8 @@ from models.account import Store
 from services.exchange_rate_service import get_settings
 from services.image_transfer_service import _local_image_path
 from services.pricing_service import calculate_profit
-from utils.response import handle_errors, success_response
+from services import work_queue
+from utils.response import handle_errors, success_response, error_response
 from utils.store_scope import business_filter, local_filter
 
 operations_bp = Blueprint('operations', __name__)
@@ -206,5 +207,54 @@ def tasks():
             job = jobs.get(log['job_id'], {})
             rows.append(dict(kind='计划', title=job.get('name', log['job_id']), id=str(log['id']),
                              status=log['status'], message=log['error'], at=log['started_at'] or log['created_at']))
+    if not current_app.config.get('DEMO_MODE'):
+        rows.extend(work_queue.batches(selected))
     rows.sort(key=lambda row: str(row['at']).replace(' ', 'T'), reverse=True)
     return success_response(rows)
+
+
+@operations_bp.post('/online-products/batches/price', defaults={'kind': 'price'})
+@operations_bp.post('/online-products/batches/stock', defaults={'kind': 'stock'})
+@operations_bp.post('/orders/batches', defaults={'kind': 'orders'})
+@operations_bp.post('/finance/batches', defaults={'kind': 'finance'})
+@handle_errors
+def submit_batch(kind):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not str(data.get('storeId')).isdecimal():
+        raise ValueError('请选择目标店铺')
+    shop = Store.find_by_id(data['storeId'])
+    if not shop:
+        raise ValueError('店铺不存在')
+    steps = work_queue.prepare(kind, shop, data)
+    pk = work_queue.enqueue(kind, g.user['id'], shop['id'], data.get('requestKey'), steps)
+    g.audit_store, g.audit_target = shop['id'], pk
+    g.audit_detail = f"{work_queue.KINDS[kind][0]} · {len(steps)} 项"
+    work_queue.wake(current_app._get_current_object())
+    return success_response({'id': pk}, '已加入后台任务，可关闭页面')
+
+
+@operations_bp.get('/tasks/batches/<batch_id>')
+@handle_errors
+def get_batch(batch_id):
+    jobs = work_queue.batches(pk=batch_id)
+    if not jobs:
+        return error_response('找不到该任务', 404)
+    page = max(1, int(request.args.get('page', 1)))
+    state = request.args.get('status', '')
+    return success_response({**jobs[0], **work_queue.details(batch_id, page, state)})
+
+
+@operations_bp.post('/tasks/batches/<batch_id>/<action>')
+@handle_errors
+def control_batch(batch_id, action):
+    if current_app.config.get('DEMO_MODE'):
+        return error_response('演示环境仅供浏览', 403)
+    jobs = work_queue.batches(pk=batch_id)
+    if not jobs:
+        return error_response('找不到该任务', 404)
+    work_queue.control(batch_id, action)
+    g.audit_store, g.audit_target = jobs[0]['storeId'], batch_id
+    g.audit_detail = action
+    if action in ('resume', 'retry'):
+        work_queue.wake(current_app._get_current_object())
+    return success_response(msg='任务状态已更新')

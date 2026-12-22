@@ -71,6 +71,8 @@ def create_app(config_class=Config):
     else:
         from services.online_product_sync_service import recover_interrupted_runs
         recover_interrupted_runs()
+        from services.work_queue import recover
+        recover()
 
     # 启用跨域支持（来源通过 CORS_ALLOWED_ORIGINS 收敛，默认仅允许本地与扩展）
     _cors_origins = config_class.CORS_ALLOWED_ORIGINS

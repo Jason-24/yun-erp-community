@@ -48,7 +48,7 @@
           <el-dropdown-menu>
             <el-dropdown-item v-if="session.can('products.write')" @click="quickCreateProduct">新建商品</el-dropdown-item>
             <el-dropdown-item v-if="session.canManage" @click="showPair = true">扩展配对</el-dropdown-item>
-            <el-dropdown-item @click="openNotices">系统公告</el-dropdown-item>
+            <el-dropdown-item @click="inbox?.open(true)">系统公告</el-dropdown-item>
             <el-dropdown-item v-if="session.canManage" @click="router.push('/accounts')">账号与权限</el-dropdown-item>
             <el-dropdown-item v-if="session.canChangePassword" @click="showPassword = true">修改密码</el-dropdown-item>
             <el-dropdown-item divided @click="logout">退出登录</el-dropdown-item>
@@ -106,7 +106,7 @@
           <span v-if="session.readOnly" class="read-only"><el-icon><View /></el-icon>{{ session.demo ? '只读演示' : '只读' }}</span>
           <el-button v-if="session.canManage" text class="header-pair" @click="showPair = true">扩展配对</el-button>
           <button type="button" class="tool" aria-label="查看任务进度" title="任务中心" @click="router.push('/tasks')"><el-icon><Tickets /></el-icon></button>
-          <button type="button" class="tool header-notices" title="系统公告" @click="openNotices"><el-icon><Bell /></el-icon></button>
+          <MessageCenter ref="inbox" />
           <button type="button" class="tool" :aria-label="appStore.darkMode ? '切换亮色' : '切换暗色'"
             :title="appStore.darkMode ? '切换亮色' : '切换暗色'" @click="appStore.toggleTheme()">
             <el-icon><Sunny v-if="appStore.darkMode"/><Moon v-else/></el-icon>
@@ -128,7 +128,7 @@
       </main>
     </div>
 
-    <CommandMenu ref="commands" :pages="commandPages" @notices="openNotices" />
+    <CommandMenu ref="commands" :pages="commandPages" @notices="inbox?.open(true)" />
     <PasswordDialog v-if="showPassword" @close="showPassword = false" />
     <el-dialog v-if="session.canManage" v-model="showPair" title="连接采集扩展" width="min(460px, 94vw)" append-to-body
       @closed="pairToken = ''">
@@ -145,19 +145,6 @@
       </template>
     </el-dialog>
 
-    <!-- Notices Drawer -->
-    <el-drawer v-model="noticeVisible" title="通知与公告" size="420px">
-      <div v-loading="noticeLoading">
-        <el-empty v-if="!notices.length && !noticeLoading" description="暂无公告" />
-        <div v-for="n in notices" :key="n.id" class="erp-notice-item">
-          <div class="erp-notice-head">
-            <strong>{{ n.title }}</strong>
-            <span>{{ (n.publishedAt || '').slice(0, 10) }}</span>
-          </div>
-          <p class="erp-notice-body">{{ n.content || n.summary || '' }}</p>
-        </div>
-      </div>
-    </el-drawer>
   </div>
 </template>
 
@@ -166,7 +153,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  ArrowDown, Bell, Box, Close, Collection, DataAnalysis, Discount, Expand, Fold, FolderOpened,
+  ArrowDown, Box, Close, Collection, DataAnalysis, Discount, Expand, Fold, FolderOpened,
   Goods, MagicStick, Moon, Odometer, OfficeBuilding, Picture, Plus, Refresh, Search, Setting,
   Shop, Sunny, Tickets, Upload, View, Sort,
 } from '@element-plus/icons-vue'
@@ -175,6 +162,7 @@ import { useSessionStore } from '@/stores/session'
 import PasswordDialog from '@/components/PasswordDialog.vue'
 import { erpApi } from '@/api/erp'
 import CommandMenu from '@/components/CommandMenu.vue'
+import MessageCenter from '@/components/MessageCenter.vue'
 import YunMark from '@/components/YunMark.vue'
 
 const route = useRoute()
@@ -335,9 +323,7 @@ const selectedStore = computed({
   set: (val: string) => appStore.setActiveStore(val || ''),
 })
 
-const noticeVisible = ref(false)
-const noticeLoading = ref(false)
-const notices = ref<any[]>([])
+const inbox = ref<InstanceType<typeof MessageCenter>>()
 
 watch(
   () => route.fullPath,
@@ -391,16 +377,6 @@ async function quickCreateProduct() {
   }
 }
 
-async function openNotices() {
-  noticeVisible.value = true
-  noticeLoading.value = true
-  try {
-    const res = await erpApi.getNotices({ page: 1, pageSize: 30 })
-    notices.value = res.code === 200 ? res.data?.list || [] : []
-  } finally {
-    noticeLoading.value = false
-  }
-}
 </script>
 
 <style scoped>
@@ -494,35 +470,11 @@ kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-s
   .is-collapsed .erp-sidebar { display:none; }
   .mobile-shade { display:block; position:absolute; inset:0; background:#19193133; z-index:19; }
   .erp-header { padding:0 10px; gap:5px; }
-  .erp-header .header-pair,.erp-header .header-create,.header-notices,.read-only .el-icon { display:none; }
+  .erp-header .header-pair,.erp-header .header-create,.read-only .el-icon { display:none; }
   .erp-store-select { width:100px; margin-right:0; }
   .read-only { padding:0 6px; border:0; margin:0; }
   .erp-header-right { gap:1px; }
   .erp-tag-tab:not(.is-active) { display:none; }
   .erp-tag-label { max-width:clamp(52px,calc(100vw - 305px),130px); }
-}
-.erp-notice-item {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--erp-border-light);
-}
-
-.erp-notice-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 4px;
-  font-size: 13px;
-}
-
-.erp-notice-head span {
-  font-size: 12px;
-  color: var(--erp-text-muted);
-}
-
-.erp-notice-body {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--erp-text-secondary);
-  line-height: 1.6;
 }
 </style>

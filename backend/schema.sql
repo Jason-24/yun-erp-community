@@ -97,6 +97,42 @@ CREATE TABLE IF NOT EXISTS seller_transactions (
     PRIMARY KEY(store_id, operation)
 );
 CREATE INDEX IF NOT EXISTS seller_transaction_posting ON seller_transactions(store_id, posting);
+CREATE INDEX IF NOT EXISTS seller_transaction_day ON seller_transactions(occurred, store_id, posting);
+CREATE TABLE IF NOT EXISTS sku_costs (
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    sku_key TEXT NOT NULL, purchase TEXT NOT NULL, freight TEXT NOT NULL,
+    updated TEXT NOT NULL, PRIMARY KEY(store_id, sku_key)
+);
+CREATE TABLE IF NOT EXISTS work_batches (
+    id TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL, updated TEXT NOT NULL,
+    request_key TEXT NOT NULL, progress TEXT NOT NULL DEFAULT '',
+    UNIQUE(owner, request_key)
+);
+CREATE INDEX IF NOT EXISTS work_batches_state ON work_batches(status, created);
+CREATE TABLE IF NOT EXISTS work_steps (
+    batch TEXT NOT NULL REFERENCES work_batches(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued',
+    message TEXT NOT NULL DEFAULT '', PRIMARY KEY(batch, seq)
+);
+CREATE INDEX IF NOT EXISTS work_steps_pending ON work_steps(batch, status, seq);
+CREATE TABLE IF NOT EXISTS order_sync_plans (
+    store_id INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    scheme TEXT NOT NULL CHECK(scheme IN ('FBS','FBO')), enabled INTEGER NOT NULL DEFAULT 0,
+    binding TEXT NOT NULL, through TEXT, last_check TEXT, last_error TEXT,
+    last_count INTEGER NOT NULL DEFAULT 0, last_repair TEXT, revision TEXT NOT NULL,
+    PRIMARY KEY(store_id, scheme)
+);
+CREATE TABLE IF NOT EXISTS price_limits (
+    store_id INTEGER PRIMARY KEY REFERENCES stores(id) ON DELETE CASCADE,
+    currency TEXT NOT NULL, minimum TEXT, max_drop TEXT, updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS message_marks (
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    event_key TEXT NOT NULL, is_read INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(account_id, event_key)
+);
 CREATE INDEX IF NOT EXISTS idx_stores_account_id ON stores(account_id);
 CREATE INDEX IF NOT EXISTS idx_stores_auth_status ON stores(auth_status);
 CREATE INDEX IF NOT EXISTS idx_stores_store_group ON stores(store_group);
@@ -443,6 +479,15 @@ CREATE INDEX IF NOT EXISTS idx_online_products_ozon_pid ON online_products(ozon_
 CREATE INDEX IF NOT EXISTS idx_online_products_ozon_offer ON online_products(ozon_offer_id);
 CREATE INDEX IF NOT EXISTS idx_online_products_grp ON online_products(grp);
 CREATE INDEX IF NOT EXISTS idx_online_products_updated ON online_products(updated_at);
+-- A restock followed by another shortage of the same quantity is a new alert.
+CREATE INDEX IF NOT EXISTS idx_message_marks_event ON message_marks(event_key);
+CREATE TRIGGER IF NOT EXISTS reset_stock_message
+AFTER UPDATE OF stock, status ON online_products
+WHEN OLD.stock BETWEEN 0 AND 5 AND OLD.status IN ('onsale','ready')
+     AND (NEW.stock <> OLD.stock OR NEW.status NOT IN ('onsale','ready'))
+BEGIN
+    DELETE FROM message_marks WHERE event_key='stock:'||OLD.id||':'||OLD.stock;
+END;
 
 -- 完整编辑快照与本地草稿分开保存，列表同步不覆盖编辑内容。
 CREATE TABLE IF NOT EXISTS online_product_editor (

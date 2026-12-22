@@ -39,9 +39,10 @@
       <el-table-column prop="result" label="处理结果" min-width="165" />
     </el-table>
     <template #footer>
-      <el-button v-if="busy" @click="cancel=true">停止后续操作</el-button>
-      <template v-else>
+      <el-button v-if="previewing" @click="cancel=true">停止预览</el-button>
+      <template v-if="!busy">
         <el-button @click="visible=false">关闭</el-button>
+        <el-button v-if="finished" type="primary" @click="visible=false;$router.push('/tasks')">查看后台任务</el-button>
         <el-button v-if="!finished" @click="preview">预览差异</el-button>
         <el-button v-if="!finished" type="primary" :disabled="!count" @click="execute">确认推送 {{ count }} 件</el-button>
       </template>
@@ -49,7 +50,8 @@
   </el-dialog>
 </template>
 <script setup lang="ts">
-import { computed, onDeactivated, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
+import { apiRequest } from '@/api/client'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { erpApi } from '@/api/erp'
 import { useSessionStore } from '@/stores/session'
@@ -62,6 +64,8 @@ const app=useAppStore(), session=useSessionStore()
 const visible=ref(false), busy=ref(false), finished=ref(false), cancel=ref(false), all=ref(false)
 const field=ref('price'), rule=ref('set'), amount=ref<number>(), warehouse=ref(''), warehouses=ref<any[]>([])
 const plan=ref<Line[]>([]), message=ref('')
+const requestKey=ref(''), batchId=ref('')
+const previewing=ref(false)
 const count=computed(()=>plan.value.filter(r=>r.result==='待提交').length)
 function open() {
   if (!app.activeStorePk) return ElMessage.warning('批量操作前请先选择一家具体店铺')
@@ -71,6 +75,7 @@ function open() {
   rule.value='set'
   warehouse.value=''
   finished.value=false
+  batchId.value=''
   message.value=''
   plan.value=[]
   visible.value=true
@@ -110,8 +115,17 @@ async function preview() {
   busy.value=true
   cancel.value=false
   plan.value=[]
+  previewing.value=true
   message.value='正在生成预览'
+  requestKey.value=crypto.randomUUID()
   try {
+    let limits
+    if (field.value==='price') {
+      const res=await apiRequest('/api/online-products/price-limits?storeId='+shop)
+      if (res.code!==200) throw Error(res.msg)
+      limits=res.data
+      if (limits && limits.currency!==app.activeStore?.currency) throw Error('币种已改变，请重新配置调价保护')
+    }
     const rows=await selection(shop)
     for (const item of rows) {
       if (cancel.value) break
@@ -126,42 +140,62 @@ async function preview() {
       const raw=rule.value==='set'?delta:rule.value==='add'?before+delta:before*(1+delta/100)
       const after=field.value==='price'?Math.round((raw+Number.EPSILON)*100)/100:raw
       const valid=Number.isFinite(after) && (field.value==='price'?after>0:after>=0 && Number.isSafeInteger(after))
-      plan.value.push({item,before,after,result:!valid?'无效，跳过':before===after?'未变化':'待提交'})
+      let result=!valid?'无效，跳过':before===after?'未变化':'待提交'
+      if (result==='待提交' && limits) {
+        const cents=(value:number)=>Math.round(Number(value)*100)
+        if (limits.minimum!=null && cents(after)<cents(limits.minimum)) result='低于最低售价 '+limits.minimum
+        else if (limits.max_drop!=null && (cents(before)-cents(after))*10000>cents(before)*cents(limits.max_drop)) result='超过最大降幅 '+limits.max_drop+'%'
+      }
+      plan.value.push({item,before,after,result})
       message.value='已核对 '+plan.value.length+' / '+rows.length
     }
     if (cancel.value) plan.value=[]
     message.value=cancel.value?'已停止预览':'可提交 '+count.value+' 件，其他商品将跳过'
   } catch (e:any) { plan.value=[];message.value=e.message }
-  finally { busy.value=false }
+  finally { busy.value=false;previewing.value=false }
 }
+let tracking = 0
+function stopTracking() { window.clearTimeout(tracking); tracking=0 }
+watch(visible, v=>{ if (!v) stopTracking() })
+onBeforeUnmount(stopTracking)
+
+async function track(id:string, targets:Line[]) {
+  if (!visible.value || batchId.value!==id) return
+  const res=await apiRequest('/api/tasks/batches/'+id)
+  if (!visible.value || batchId.value!==id) return
+  if (res.code!==200) {message.value='已提交，请到任务中心查看进度';return}
+  const job=res.data
+  for (const line of job.lines) {
+    targets[line.seq-1].result = line.message || (line.status==='running' ? '提交中' : '排队中')
+  }
+  message.value=job.message+' · 全部明细请查看任务中心'
+  if (['queued','running'].includes(job.status)) tracking=window.setTimeout(()=>track(id,targets),1500)
+  else emit('refresh')
+}
+
 async function execute() {
   const targets=plan.value.filter(r=>r.result==='待提交')
   const desc=field.value==='price'?'价格':'库存 · 仓库 '+warehouse.value
-  const ok=await ElMessageBox.confirm('将修改 '+app.activeStore?.alias+' 的 '+targets.length+' 件线上商品'+desc+'，请确认已核对差异。','确认批量操作',{type:'warning'}).catch(()=>false)
+  const ok=await ElMessageBox.confirm('将修改 '+app.activeStore?.alias+' 的 '+targets.length+' 件线上商品'+desc+'。提交后关闭页面仍会继续执行。','确认批量操作',{type:'warning'}).catch(()=>false)
   if (!ok || !visible.value || busy.value) return
   busy.value=true
-  cancel.value=false
-  let verified=0, done=0
+  const shop=app.activeStorePk
   try {
-    for (const line of targets) {
-      if (cancel.value) { line.result='未提交'; continue }
-      const {item,after,before}=line
-      line.result='提交中'
-      const price=field.value==='price'
-      const res=price ? await erpApi.updateOnlineProductPrice(item.id,{price:after,currency:item.currency,expectedPrice:before})
-        : await erpApi.updateOnlineProductStock(item.id,{stock:after,warehouseId:warehouse.value,expectedStock:before})
-      if (res.code===200 && (price ? res.data?.priceStatus : res.data?.stockUpdate?.status)==='verified') {
-        verified++
-        line.result='回读已确认'
-      } else {
-        line.result=res.code<0?'待核对，勿重复提交':res.data?.stockUpdate?.message || res.msg
-        if ([401,403,429].includes(res.code) || res.code<0) cancel.value=true
-      }
-      message.value='已处理 '+(++done)+' / '+targets.length+'，确认 '+verified+' 件，需复核 '+(done-verified)+' 件'
+    const res=await apiRequest('/api/online-products/batches/'+field.value,{method:'POST',body:JSON.stringify({
+      requestKey:requestKey.value,storeId:shop,currency:app.activeStore?.currency,warehouseId:warehouse.value,
+      lines:targets.map(({item,before,after})=>({id:item.id,offer:item.ozonOfferId || item.sku,before,after})),
+    })})
+    if (!visible.value || shop!==app.activeStorePk) return
+    if (res.code!==200) {
+      message.value=res.code<0?'提交状态不明，请先查看任务中心，勿重新预览提交':res.msg
+      if (res.code<0) finished.value=true
+      return
     }
-    if (cancel.value) message.value+='，未提交 '+(targets.length-done)+' 件'
+    batchId.value=res.data.id
     finished.value=true
-    emit('refresh')
+    for (const line of targets) line.result='已排队'
+    message.value=res.msg
+    track(res.data.id, targets)
   } finally {busy.value=false}
 }
 </script>

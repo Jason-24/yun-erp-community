@@ -27,6 +27,7 @@ def run(page):
                                            'online.stock', 'online.sync', 'online.delete', 'warehouses.read',
                                            'warehouses.sync', 'sales.sync', 'admin.manage']},
         '/api/stores': {'list': [{'id': 42, 'store_id': 'demo', 'alias': 'Demo'}]},
+        '/api/messages': {'list': [], 'unread': 0, 'total': 0},
         '/api/dashboard/stats': {
             'metrics': [{'key': 'failedPublish', 'label': '发布异常', 'value': 1},
                         {'key': 'todayCollected', 'label': '今日采集', 'value': 1},

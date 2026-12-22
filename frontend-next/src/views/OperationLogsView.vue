@@ -35,7 +35,7 @@
               <strong>{{ row.action }}</strong>
               <el-tag size="small" :type="outcome(row.status).type">{{ outcome(row.status).label }} {{ row.status }}</el-tag>
             </div>
-            <small>{{ row.username || '未登录' }} · {{ row.source === 'extension' ? '采集扩展' : '管理端' }} · {{ localTime(row.created_at) }}</small>
+            <small>{{ row.username || '未登录' }} · {{ sourceName(row.source) }} · {{ localTime(row.created_at) }}</small>
             <p v-if="row.target">{{ row.target }}</p>
             <small v-if="row.detail">{{ row.detail }}</small>
             <small>{{ row.method }} {{ row.route }}</small>
@@ -46,7 +46,7 @@
           <el-table-column label="时间（本地）" width="158">
             <template #default="{row}">
               {{ localTime(row.created_at) }}
-              <small>{{ row.source === 'extension' ? '采集扩展' : '管理端' }}</small>
+              <small>{{ sourceName(row.source) }}</small>
             </template>
           </el-table-column>
           <el-table-column label="账号" width="138">
@@ -86,6 +86,7 @@ import { Refresh, Search } from '@element-plus/icons-vue'
 import { apiRequest } from '@/api/client'
 
 defineOptions({ name: 'OperationLogs' })
+const sourceName = (source:string) => source==='worker' ? '后台任务' : source==='extension' ? '采集扩展' : '管理端'
 interface LogEntry {
   id: number
   created_at: string

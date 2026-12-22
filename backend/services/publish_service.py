@@ -567,6 +567,8 @@ def _publish_product_async(task_id, product_id, platform, store_id=None, publish
             raise ValueError('缺少目标店铺，请先选择要发布到的 Ozon 店铺')
         from services.ozon_api import _get_store_credentials
         client_id, api_key = _get_store_credentials(store_id)
+        if not client_id or not api_key:
+            raise ValueError('指定店铺缺少有效凭证，请检查店铺授权')
     except Exception as e:
         error_msg = f'店铺授权信息读取失败: {str(e)}'
         PublishTask.update(task_id, {
@@ -588,6 +590,11 @@ def _publish_product_async(task_id, product_id, platform, store_id=None, publish
         _ozon_rate_limiter.acquire(timeout=60)
 
         try:
+            from models.account import Store
+            from services.online_price import verify_before_write
+            shop = Store.find_by_store_id(store_id)
+            if shop:
+                verify_before_write(shop, ozon_items, client_id, api_key, creating=True)
             result = import_products(ozon_items, client_id=client_id, api_key=api_key)
             ozon_task_id = result.get('result', {}).get('task_id')
 

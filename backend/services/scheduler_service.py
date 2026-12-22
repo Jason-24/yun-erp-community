@@ -188,7 +188,17 @@ def _backup():
     return create_backup()
 
 
+def _orders_sync():
+    from services.order_auto_sync import run
+    return run()
+
+
 JOB_REGISTRY = {
+    'orders_sync': {
+        'name': '订单自动同步', 'category': 'business',
+        'description': '在订单管理选择店铺和履约方式。默认每 15 分钟增量同步，每日回查最近 7 天，停机缺口自动补拉。',
+        'default_cron': '*/15 * * * *', 'default_enabled': False, 'func': _orders_sync,
+    },
     'data_backup': {
         'name': '本地数据备份', 'category': 'business',
         'description': '创建本机备份，包含敏感数据和本地密钥，请保护数据目录并定期检查磁盘空间。',

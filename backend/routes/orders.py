@@ -1,22 +1,38 @@
-"""Order and reconciliation workspace. Reads are local. Only explicit sync calls contact Ozon."""
+"""Order and reconciliation workspace. Listing and configuration use local data only."""
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 import json
-from threading import Lock
 
 from flask import Blueprint, g, request
 
 from db import get_connection, query
 from models.account import Store
-from services.orders import synchronize, ledger_key, money, settlement
+from services.orders import synchronize, ledger_key, money, settlement, sync_lock as _sync_lock
+from services.sku_costs import actual_amounts, product_lines, profiles_for, suggest, allocate, summarize
 from services.ozon_api import OzonAPIError
 from utils.response import handle_errors, success_response, error_response, ozon_error_response
 from utils.security import decrypt_secret
 from utils.store_scope import local_filter
 
 orders_bp = Blueprint('orders', __name__)
-_sync_lock = Lock()
+
+
+@orders_bp.route('/orders/auto-sync', methods=['GET', 'PUT'])
+@handle_errors
+def configure_auto_sync():
+    from services import order_auto_sync
+    data = request.get_json(silent=True) if request.method == 'PUT' else request.args
+    if not isinstance(data, dict) or not str(data.get('storeId')).isdecimal():
+        raise ValueError('请选择目标店铺')
+    shop = Store.find_by_id(data['storeId'])
+    if not shop:
+        raise ValueError('店铺不存在')
+    if request.method == 'PUT':
+        order_auto_sync.configure(shop, data.get('schemes'))
+        g.audit_store = shop['id']
+        g.audit_detail = '、'.join(data['schemes']) or '已停用'
+    return success_response(order_auto_sync.settings(shop))
 
 
 def dates(data):
@@ -31,6 +47,10 @@ def dates(data):
 @handle_errors
 def sync():
     data = request.get_json(silent=True) or {}
+    return run_sync(data, request.path == '/api/finance/sync')
+
+
+def run_sync(data, finance, progress=None):
     if not isinstance(data, dict):
         raise ValueError('同步请求格式无效')
     pk = str(data.get('storeId') or '')
@@ -42,7 +62,6 @@ def sync():
     if not secret or not client:
         return error_response('请检查店铺授权', 409)
     start, end = dates(data)
-    finance = request.path == '/api/finance/sync'
     scheme = 'finance' if finance else data.get('scheme')
     if not finance and scheme not in ('FBS', 'FBO'):
         raise ValueError('履约方式无效')
@@ -51,7 +70,7 @@ def sync():
     if not _sync_lock.acquire(False):
         return error_response('订单或流水正在同步，请稍后核对', 409)
     try:
-        count = synchronize(store['id'], client, secret, start, end, scheme, data.get('currency'))
+        count = synchronize(store['id'], client, secret, start, end, scheme, data.get('currency'), progress)
         return success_response({'count': count}, f'已同步 {count} 条')
     except OzonAPIError as exc:
         return ozon_error_response(exc.message, exc.status_code or 502)
@@ -67,6 +86,13 @@ def listing():
     params = request.args
     scope, args = local_filter('p.store_id')
     clauses = [scope or '1=1']
+    if params.get('actionable') == '1':
+        from services.overview import ACTIONABLE
+        clauses.append(ACTIONABLE)
+    if finance and params.get('settledOn'):
+        clauses.append("""(SELECT max(date(t.occurred,'+8 hours')) FROM seller_transactions t
+                           WHERE t.store_id=p.store_id AND t.posting=p.posting)=?""")
+        args.append(date.fromisoformat(params['settledOn']).isoformat())
     for key, sql in [('storeId', 'p.store_id=?'), ('status', 'p.status=?'), ('scheme', 'p.scheme=?'),
                      ('dateFrom', 'substr(p.placed,1,10)>=?'), ('dateTo', 'substr(p.placed,1,10)<=?')]:
         if params.get(key):
@@ -94,10 +120,12 @@ def listing():
     unlinked = (''' FROM seller_transactions t JOIN stores s ON s.id=t.store_id
                     LEFT JOIN seller_postings p ON p.store_id=t.store_id AND p.posting=t.posting
                     WHERE p.id IS NULL AND ''' + (tx_scope or '1=1'))
-    sql = 'SELECT ' + fields + ''',p.costs, (SELECT json_group_array(json_object(
+    sql = 'SELECT ' + fields + ''',p.costs,p.products, (SELECT json_group_array(json_object(
            'operation',t.operation, 'currency',t.currency, 'amount',t.amount, 'occurred',t.occurred, 'name',t.name))
            FROM seller_transactions t WHERE p.store_id=t.store_id AND p.posting=t.posting) AS entries''' + base
     rows, shops, total = [], {}, 0
+    sku_summary, unallocated = {}, 0
+    report = params.get('report') == 'sku'
     with closing(get_connection()) as conn:
         conn.execute('BEGIN')
         for idx, raw in enumerate(conn.execute(sql + ' ORDER BY p.placed DESC,p.id DESC', args)):
@@ -113,20 +141,67 @@ def listing():
                 shop['profit'] += value
                 shop['confirmed'] += 1
                 shop['loss'] += int(value < 0)
-            if (page-1)*size <= idx < page*size:
-                rows.append(dict(row, **facts))
+            visible = (page-1)*size <= idx < page*size
+            if visible or (report and facts['profit'] is not None):
+                products = json.loads(row.pop('products'))
+                lines = product_lines(products)
+                items = allocate(products, lines, facts)
+                if report and facts['profit'] is not None:
+                    summarize(sku_summary, row, items)
+                    unallocated += int(not items)
+                if visible:
+                    profiles = profiles_for(conn, row['store_id'], lines)
+                    rows.append(dict(row, **facts, products=products, profiles=profiles, lines=lines,
+                                     suggested=suggest(lines, profiles), items=items))
         unmatched = conn.execute('SELECT count(*)' + unlinked, tx_args).fetchone()[0]
         exceptions = [dict(r) for r in conn.execute('SELECT t.*,s.alias' + unlinked
                                                    + ' ORDER BY t.occurred DESC LIMIT 100', tx_args)]
     summary = {k: sum(s[k] for s in shops.values()) for k in ('confirmed', 'loss', 'profit')}
     summary['profit'] = str(summary['profit']) if summary['confirmed'] else None
     by_shop = [dict(s, profit=str(s['profit']) if s['confirmed'] else None) for s in shops.values()]
+    ranking = sorted(sku_summary.values(), key=lambda item: item['profit'])
     return success_response(dict(list=rows, total=total, shops=by_shop, exceptions=exceptions,
+                                 skuReport=ranking, unallocated=unallocated,
                                  unmatched=unmatched, **summary))
+
+
+@orders_bp.put('/finance/sku-costs')
+@handle_errors
+def set_sku_costs():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get('units'), dict) or not data['units']:
+        raise ValueError('请填写商品采购与物流单价')
+    pk = data.get('storeId')
+    if not str(pk).isdecimal() or not Store.find_by_id(int(pk)):
+        raise ValueError('请选择店铺')
+    with closing(get_connection()) as conn, conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute('SELECT products FROM seller_postings WHERE id=? AND store_id=?',
+                           (data.get('orderId'), pk)).fetchone()
+        if not row:
+            return error_response('找不到该订单', 404)
+        lines = product_lines(json.loads(row['products']))
+        allowed = {item['key'] for item in lines if item['key']}
+        if not data['units'].keys() <= allowed:
+            raise ValueError('货号与包裹不匹配')
+        profiles = profiles_for(conn, pk, lines)
+        if profiles != data.get('profiles', {}):
+            return error_response('单价已变更，请刷新后核对', 409)
+        for key, values in data['units'].items():
+            if not isinstance(values, dict):
+                raise ValueError('请核对采购和物流单价')
+            conn.execute('''INSERT INTO sku_costs VALUES(?,?,?,?,?) ON CONFLICT(store_id,sku_key)
+                            DO UPDATE SET purchase=excluded.purchase,freight=excluded.freight,updated=excluded.updated''',
+                         (pk, key, money(values.get('purchase')), money(values.get('freight')),
+                          datetime.now(timezone.utc).isoformat()))
+        g.audit_store = pk
+        g.audit_detail = f"更新 {len(data['units'])} 个货号"
+    return success_response(msg='成本档案已保存，已核对的包裹保留原成本')
 
 
 @orders_bp.put('/orders/<int:order_id>/note')
 @orders_bp.put('/orders/<int:order_id>/cost')
+@orders_bp.put('/orders/<int:order_id>/actuals')
 @handle_errors
 def edit(order_id):
     data = request.get_json(silent=True) or {}
@@ -149,6 +224,16 @@ def edit(order_id):
         else:
             tx = conn.execute('SELECT * FROM seller_transactions WHERE store_id=? AND posting=?',
                               (row['store_id'], row['posting'])).fetchall()
+            if request.path.endswith('/actuals'):
+                facts = settlement(row, tx)
+                if facts['profit'] is None or facts['costs'] != data.get('previous'):
+                    return error_response('包裹核对结果已改变，请刷新后重新确认', 409)
+                lines = product_lines(json.loads(row['products']))
+                actual = actual_amounts(lines, data.get('actual'), facts)
+                conn.execute('UPDATE seller_postings SET costs=? WHERE id=?',
+                             (json.dumps(dict(facts['costs'], actual=actual)), order_id))
+                g.audit_detail = f'逐项核对 {len(lines)} 个货号'
+                return success_response(msg='已按实际金额更新各货号盈亏')
             if (not tx or len({r['currency'] for r in tx}) != 1 or ledger_key(tx) != data.get('ledger')
                     or row['status'] != data.get('orderStatus')):
                 return error_response('流水或订单状态不一致，请刷新后重新核对', 409)
@@ -157,5 +242,11 @@ def edit(order_id):
             if tx[0]['currency'] == 'CNY' and Decimal(rate) != 1:
                 raise ValueError('人民币流水换算率须为 1')
             costs.update(rate=rate, ledger=ledger_key(tx), orderStatus=row['status'])
+            products = json.loads(row['products'])
+            profiles = profiles_for(conn, row['store_id'], product_lines(products))
+            if (data.get('products', products) != products or data.get('profiles', profiles) != profiles
+                    or ('previous' in data and data['previous'] != json.loads(row['costs'] or '{}'))):
+                return error_response('商品或成本已变更，请刷新后重新核对', 409)
+            costs['units'] = profiles
             conn.execute('UPDATE seller_postings SET costs=? WHERE id=?', (json.dumps(costs), order_id))
     return success_response(msg='已保存')

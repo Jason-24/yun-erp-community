@@ -2,12 +2,18 @@
 from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from threading import Lock
 import json
 
 from db import get_connection
 from services.ozon_api import _call_ozon_api
 
 CENT = Decimal('0.01')
+sync_lock = Lock()
+
+
+class WindowTooLarge(ValueError):
+    """A complete response requires splitting this time range."""
 
 
 def money(raw, *, signed=False, rate=False):
@@ -52,7 +58,7 @@ def normalize_transaction(row, store, currency):
             currency)
 
 
-def synchronize(store, client, secret, start, end, scheme, currency):
+def synchronize(store, client, secret, start, end, scheme, currency, progress=None, *, before_commit=None):
     finance = scheme == 'finance'
     paths = {'FBS': '/v3/posting/fbs/list', 'FBO': '/v2/posting/fbo/list',
              'finance': '/v3/finance/transaction/list'}
@@ -63,6 +69,8 @@ def synchronize(store, client, secret, start, end, scheme, currency):
     records = {}
     size = 100
     for page in range(1, 101):
+        if progress:
+            progress(page, len(records))
         if finance:
             body = {'filter': {'date': {'from': start, 'to': end}, 'transaction_type': 'all'},
                     'page': page, 'page_size': size}
@@ -94,7 +102,7 @@ def synchronize(store, client, secret, start, end, scheme, currency):
         if len(records) == previous:
             raise ValueError('平台返回重复分页，请缩短日期范围')
     else:
-        raise ValueError('单次超过 100 页，请缩短日期范围')
+        raise WindowTooLarge('单次超过 100 页，请缩短日期范围')
     sql = ('''INSERT INTO seller_transactions(store_id, operation, posting, occurred, name, amount, currency)
               VALUES (?,?,?,?,?,?,?) ON CONFLICT(store_id, operation) DO UPDATE SET
               posting=excluded.posting, occurred=excluded.occurred, name=excluded.name,
@@ -102,7 +110,11 @@ def synchronize(store, client, secret, start, end, scheme, currency):
            '''INSERT INTO seller_postings(store_id, posting, order_no, scheme, status, placed, deadline, tracking, products, synced)
               VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(store_id, posting) DO UPDATE SET
               order_no=excluded.order_no, scheme=excluded.scheme, status=excluded.status, placed=excluded.placed,
-              deadline=excluded.deadline, tracking=excluded.tracking, products=excluded.products, synced=excluded.synced''')
+              deadline=excluded.deadline, tracking=excluded.tracking, products=excluded.products, synced=excluded.synced,
+              costs=CASE WHEN seller_postings.costs IS NOT NULL AND seller_postings.products<>excluded.products
+                         THEN json_set(seller_postings.costs,'$.itemsChanged',1) ELSE seller_postings.costs END''')
+    if before_commit:
+        before_commit()
     with closing(get_connection()) as conn, conn:
         conn.executemany(sql, records.values())
     return len(records)
@@ -125,6 +137,8 @@ def settlement(order, ledger):
     result.update(net=str(net), currency=next(iter(currencies)))
     if not costs:
         return dict(result, state='待核对成本')
+    if costs.get('itemsChanged'):
+        return dict(result, state='商品明细变更，待复核')
     if costs.get('ledger') != ledger_key(ledger) or costs.get('orderStatus') != order['status']:
         return dict(result, state='流水或状态变更，待复核')
     received = (net * Decimal(costs['rate'])).quantize(CENT, rounding=ROUND_HALF_UP)

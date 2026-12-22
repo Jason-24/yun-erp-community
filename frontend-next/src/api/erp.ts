@@ -2,7 +2,7 @@ import { apiRequest } from './client'
 
 export const erpApi = {
   // Dashboard & Notices
-  getDashboardStats: () => apiRequest('/api/dashboard/stats'),
+  getDashboardStats: (store = '') => apiRequest('/api/dashboard/stats' + (store ? '?storeId=' + encodeURIComponent(store) : '')),
   getNotices: (params: { page?: number; pageSize?: number } = {}) => {
     const qs = new URLSearchParams({
       page: String(params.page || 1),

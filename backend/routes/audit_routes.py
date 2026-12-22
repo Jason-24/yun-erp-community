@@ -9,6 +9,10 @@ from utils.validators import extract_pagination
 audit_bp = Blueprint('audit', __name__)
 
 _ACTIONS = {
+    'orders.configure_auto_sync': '配置订单自动同步', 'online_products.set_price_limits': '设置调价保护',
+    'messages.change_messages': '管理业务消息',
+    'orders.set_sku_costs': '维护商品采购成本', 'operations.submit_batch': '创建后台任务',
+    'operations.control_batch': '控制后台任务',
     'orders.sync': '同步订单或流水', 'orders.edit': '更新包裹资料',
     'backups.snapshot': '创建数据备份', 'backups.verify_or_restore': '校验或恢复备份',
     'operations.preflight': '发布前检查', 'publish.retry_publish_task': '重试发布任务',

@@ -102,7 +102,9 @@ Administrators can create local accounts under **系统设置 → [账号与权�
 | Administrator (管理员) | Manage all stores, accounts, roles, credentials, pairing, and system settings. Review the audit log. |
 | Custom role (自定义角色) | Choose from 20 business permissions on the current branch, including order and finance access. |
 
-The current source branch adds a task center, publishing checks, bulk price and warehouse stock changes, order sync, shipment reconciliation and local backups. These changes are not included in the 0.0.2 downloads. See the [operations guide in Chinese](docs/operations.md). Back up your data before upgrading.
+The source branch adds a dashboard for reconciled profit, pending orders and low stock. Admins can opt stores into scheduled FBS and FBO order sync (off by default, every 15 minutes when enabled) and set store price floors and maximum percentage cuts. The bell opens a personal inbox with shipment, stock, publishing, sync and job notifications.
+
+Other features include resumable background jobs, publishing checks, bulk price and stock changes, SKU costs, shipment reconciliation and local backups. The 0.0.2 downloads predate these features. See the [operations guide in Chinese](docs/operations.md). Back up your data before upgrading.
 
 To let someone change prices only for Store A, create a role in [角色管理](http://127.0.0.1:5000/#/roles) and select **修改售价**. The app adds the required **查看在线商品** permission. Assign the role and select only Store A under **指定店铺**. Filter the [audit log](http://127.0.0.1:5000/#/operation-logs) (操作日志) by account and outcome to review changes.
 
