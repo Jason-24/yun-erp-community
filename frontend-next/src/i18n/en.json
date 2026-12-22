@@ -1477,5 +1477,17 @@
   "最低利润率 (%)": "Minimum margin (%)",
   "店铺运营计划": "Store operations",
   "低于保本价": "Below break-even",
-  "保存在本地草稿，供撰写标题和简介时参考": "Saved in the local draft for reference when writing the title and description"
+  "保存在本地草稿，供撰写标题和简介时参考": "Saved in the local draft for reference when writing the title and description",
+  "开店上手引导": "Getting started",
+  "连接并授权 Ozon 店铺": "Connect & authorize Ozon store",
+  "同步类目与仓库资料": "Sync categories & warehouses",
+  "采集或新建首款商品": "Collect or create first product",
+  "完善缺项并首次上架": "Complete required fields & publish",
+  "暂时收起": "Dismiss",
+  "预估毛利": "Est. gross margin",
+  "折合售价减货源价（未扣佣金与物流），参考汇率 1 CNY = {rate} RUB": "Price in CNY minus sourcing cost (before fees & shipping), rate 1 CNY = {rate} RUB",
+  "必填属性": "Required attributes",
+  "选填属性": "Optional attributes",
+  "速览": "Quick view",
+  "进入完整编辑": "Open full editor"
 }

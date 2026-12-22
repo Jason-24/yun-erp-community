@@ -7,13 +7,13 @@
           <YunMark /><strong>YunERP</strong><small>Ozon</small>
         </button>
         <button type="button" class="tool" :title="collapsed ? t('展开侧栏') : t('收起侧栏')" @click="toggleMenu">
-          <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5">
             <rect x="2.4" y="3" width="15.2" height="14" rx="2.5"/><path d="M7.4 3v14"/>
           </svg>
         </button>
       </div>
       <button class="search-launch" type="button" :title="t('搜索与快捷操作 (Ctrl+K)')" @click="openCommands">
-        <el-icon><Search /></el-icon><template v-if="!collapsed">{{ t('搜索与跳转') }}<kbd>Ctrl K</kbd></template>
+        <el-icon><Search /></el-icon><template v-if="!collapsed"><span>{{ t('搜索与跳转') }}</span><kbd>Ctrl K</kbd></template>
       </button>
       <el-scrollbar class="erp-menu-scroll">
         <el-menu :default-active="activeMenu" :collapse="collapsed" :collapse-transition="false" router
@@ -21,7 +21,7 @@
           <template v-for="group in navGroups" :key="group.label">
             <button v-if="!collapsed" type="button" class="menu-section" :aria-expanded="!folded.includes(group.label)"
               @click="toggleGroup(group.label)">
-              {{ t(group.label) }} <el-icon><ArrowDown /></el-icon>
+              <span>{{ t(group.label) }}</span><el-icon><ArrowDown /></el-icon>
             </button>
             <template v-if="collapsed || !folded.includes(group.label)">
               <el-menu-item v-for="item in group.items" :key="item.path" :index="item.path" :title="t(item.label)">
@@ -32,7 +32,10 @@
           </template>
           <el-sub-menu v-if="settings.length" index="settings-group">
             <template #title><el-icon><Setting /></el-icon><span>{{ t('系统设置') }}</span></template>
-            <el-menu-item v-for="item in settings" :key="item.path" :index="item.path">{{ t(item.label) }}</el-menu-item>
+            <el-menu-item v-for="item in settings" :key="item.path" :index="item.path">
+              <el-icon class="sub-icon"><component :is="item.icon" /></el-icon>
+              <span>{{ t(item.label) }}</span>
+            </el-menu-item>
           </el-sub-menu>
         </el-menu>
       </el-scrollbar>
@@ -99,8 +102,11 @@
         </div>
         <div class="erp-header-right">
           <button class="tool mobile-only" type="button" :aria-label="t('搜索与跳转')" @click="openCommands"><el-icon><Search /></el-icon></button>
-          <el-select v-if="!session.demo" v-model="selectedStore" :placeholder="t('全部店铺')" clearable size="small" class="erp-store-select">
-            <template #prefix><el-icon><Shop /></el-icon></template>
+          <el-select v-if="!session.demo" v-model="selectedStore" :placeholder="t('全部店铺')" clearable size="small"
+            class="erp-store-select" :class="{ 'has-store': Boolean(selectedStore) }">
+            <template #prefix>
+              <span class="store-dot" :class="{ 'is-active': Boolean(selectedStore) }" />
+            </template>
             <el-option :label="t('全部店铺')" value="" />
             <el-option v-for="s in appStore.stores" :key="s.store_id || s.id"
               :label="s.alias + ' (' + (s.currency || 'CNY') + ')'" :value="String(s.store_id || s.id)" />
@@ -109,12 +115,7 @@
             @click="quickCreateProduct">{{ t('新建商品') }}</el-button>
           <span v-if="session.readOnly" class="read-only"><el-icon><View /></el-icon>{{ session.demo ? t('只读演示') : t('只读') }}</span>
           <el-button v-if="session.canManage" text class="header-pair" @click="showPair = true">{{ t('扩展配对') }}</el-button>
-          <button type="button" class="tool header-tasks" :class="{ 'has-running': appStore.runningTasks > 0 }"
-            :aria-label="t('查看任务进度')" :title="appStore.runningTasks > 0 ? t('任务中心（{count} 个进行中）', { count: appStore.runningTasks }) : t('任务中心')"
-            @click="router.push('/tasks')">
-            <el-icon><Tickets /></el-icon>
-            <span v-if="appStore.runningTasks > 0" class="task-badge">{{ appStore.runningTasks > 9 ? '9+' : appStore.runningTasks }}</span>
-          </button>
+          <TaskPopover />
           <MessageCenter ref="inbox" />
           <LanguageSwitcher compact />
           <button type="button" class="tool header-theme" :aria-label="appStore.darkMode ? t('切换亮色') : t('切换暗色')"
@@ -154,7 +155,6 @@
         <el-button v-else type="primary" :loading="pairBusy" @click="pairExtension">{{ t('生成新配对码') }}</el-button>
       </template>
     </el-dialog>
-
   </div>
 </template>
 
@@ -165,28 +165,31 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  ArrowDown, Box, Close, Collection, DataAnalysis, Discount, Expand, Fold, FolderOpened,
-  Goods, MagicStick, Moon, Odometer, OfficeBuilding, Picture, Plus, Refresh, Search, Setting,
-  Shop, Sunny, Tickets, Upload, View, Sort,
+  ArrowDown, Box, Close, Coin, Collection, Cpu, DataAnalysis, DataLine, Discount, Document,
+  Expand, Fold, FolderChecked, FolderOpened, Goods, Key, List, MagicStick, Moon, Odometer,
+  OfficeBuilding, Operation, Picture, PictureFilled, Plus, Refresh, Search, Setting, Shop,
+  Sort, Sunny, Tickets, Timer, TrendCharts, Upload, User, View, Wallet,
 } from '@element-plus/icons-vue'
 import { useAppStore, tabTitle } from '@/stores/app'
 import { useSessionStore } from '@/stores/session'
 import PasswordDialog from '@/components/PasswordDialog.vue'
 import CommandMenu from '@/components/CommandMenu.vue'
 import MessageCenter from '@/components/MessageCenter.vue'
+import TaskPopover from '@/components/TaskPopover.vue'
 import YunMark from '@/components/YunMark.vue'
+import { apiRequest } from '@/api/client'
 
 const route = useRoute()
 const router = useRouter()
-import { apiRequest } from '@/api/client'
-
 const session = useSessionStore()
+const appStore = useAppStore()
 const account = computed(() => session.user?.nickname || session.user?.username || '')
 const showPassword = ref(false)
 const accountInitial = computed(() => account.value.charAt(0).toLocaleUpperCase() || 'A')
 const tabs = ref<HTMLElement>()
 const tabFadeLeft = ref(false)
 const tabFadeRight = ref(false)
+
 function updateTabFade() {
   const el = tabs.value
   if (!el) { tabFadeLeft.value = tabFadeRight.value = false; return }
@@ -271,7 +274,6 @@ async function logout() {
   else ElMessage.error(res.msg)
 }
 
-const appStore = useAppStore()
 const isEditorRoute = (name?: unknown) => name === 'ProductEditor' || name === 'ProductCreate'
 const editorTabs = computed(() => appStore.visitedTabs.filter(t => isEditorRoute(t.name)))
 function preventDraftLoss(event: BeforeUnloadEvent) {
@@ -299,16 +301,16 @@ const groups = [
     items: [
       { path: '/store-manage', label: '店铺管理', icon: Shop },
       { path: '/warehouses', label: '仓库管理', icon: OfficeBuilding },
-      { path: '/merchant', label: '运营中心', icon: DataAnalysis },
-      { path: '/sales', label: '销售统计', icon: DataAnalysis },
-      { path: '/orders', label: '订单管理', icon: Box },
-      { path: '/finance', label: '结算与利润', icon: DataAnalysis },
+      { path: '/merchant', label: '运营中心', icon: TrendCharts },
+      { path: '/sales', label: '销售统计', icon: DataLine },
+      { path: '/orders', label: '订单管理', icon: List },
+      { path: '/finance', label: '结算与利润', icon: Wallet },
     ],
   },
   {
     label: '定价与资料',
     items: [
-      { path: '/calculator', label: '定价计算器', icon: Tickets },
+      { path: '/calculator', label: '定价计算器', icon: Operation },
       { path: '/commissions', label: '类目佣金', icon: Discount },
       { path: '/exchange-rate', label: '汇率设置', icon: Refresh },
       { path: '/ozon-data', label: '类目资料', icon: FolderOpened },
@@ -330,17 +332,17 @@ const navGroups = computed(() => groups.map(group => ({
   ...group, items: group.items.filter(visible),
 })).filter(group => group.items.length))
 const settings = computed(() => [
-  { path:'/accounts', label:'账号与权限', icon:Setting },
-  { path:'/roles', label:'角色管理', icon:Setting },
-  { path:'/operation-logs', label:'操作日志', icon:Setting },
-  { path:'/jobs', label:'定时任务', icon:Setting },
-  { path:'/model-manage', label:'AI 模型配置', icon:Setting },
-  { path:'/settings', label:'图片存储', icon:Setting },
-  { path:'/database-settings', label:'数据库设置', icon:Setting },
-  { path:'/backups', label:'备份与恢复', icon:FolderOpened },
+  { path: '/accounts', label: '账号与权限', icon: User },
+  { path: '/roles', label: '角色管理', icon: Key },
+  { path: '/operation-logs', label: '操作日志', icon: Document },
+  { path: '/jobs', label: '定时任务', icon: Timer },
+  { path: '/model-manage', label: 'AI 模型配置', icon: Cpu },
+  { path: '/settings', label: '图片存储', icon: PictureFilled },
+  { path: '/database-settings', label: '数据库设置', icon: Coin },
+  { path: '/backups', label: '备份与恢复', icon: FolderChecked },
 ].filter(visible))
 const commandPages = computed(() => [...navGroups.value.flatMap(g => g.items), ...settings.value])
-const activeIcon = computed(() => commandPages.value.find(p => p.path === activeMenu.value)?.icon || Odometer)
+const activeIcon = computed(() => commandPages.value.find(p => p.path === activeMenu.value)?.icon || DataAnalysis)
 const folded = ref<string[]>([])
 function toggleGroup(label: string) {
   folded.value = folded.value.includes(label) ? folded.value.filter(g => g !== label) : [...folded.value, label]
@@ -372,7 +374,7 @@ watch(
       affix: Boolean(route.meta.affix),
     })
     nextTick(() => {
-      tabs.value?.querySelector('.is-active')?.scrollIntoView({ block:'nearest', inline:'nearest' })
+      tabs.value?.querySelector('.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       updateTabFade()
     })
   },
@@ -406,131 +408,562 @@ async function handleTabMenu(cmd: string) {
 function quickCreateProduct() {
   router.push('/collect/new')
 }
-
 </script>
 
 <style scoped>
-.erp-shell { display:flex; height:100dvh; overflow:hidden; background:var(--erp-sidebar-bg); }
-button:where(:not(.el-button)) { border:0; background:none; font:inherit; color:inherit; padding:0; cursor:pointer; }
+.erp-shell {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--erp-sidebar-bg);
+}
+button:where(:not(.el-button)) {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
 .erp-sidebar {
-  flex:none; width:var(--erp-sidebar-w); min-height:0; display:flex; flex-direction:column;
-  background:var(--erp-sidebar-bg); z-index:20; transition:width .16s;
+  flex: none;
+  width: var(--erp-sidebar-w);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--erp-sidebar-bg);
+  z-index: 20;
+  transition: width 0.16s ease;
 }
-.is-collapsed .erp-sidebar { width:var(--erp-sidebar-collapsed-w); }
-.brand-row,.erp-brand,.tool,.account-menu,.search-launch,.page-name,.tab-link,.tabs-frame,.erp-header,.erp-header-right,.menu-section {
-  display:flex; align-items:center;
+.is-collapsed .erp-sidebar {
+  width: var(--erp-sidebar-collapsed-w);
 }
-.brand-row { height:58px; padding:0 13px 0 19px; justify-content:space-between; flex:none; }
-.erp-brand { gap:8px; }
-.erp-brand svg { width:25px; color:var(--erp-blue); }
-.erp-brand strong { font-size:17px; font-weight:650; letter-spacing:-.5px; }
-.erp-brand small { border-radius:5px; padding:1px 5px; color:var(--erp-text-muted); border:1px solid var(--erp-border); font-size:11px; }
-.tool { flex:none; justify-content:center; color:var(--erp-text-secondary); font-size:16px; width:29px; height:29px; border-radius:6px; }
-.tool:hover,.account-menu:hover,.search-launch:hover,.erp-tag-tab:hover { color:var(--erp-text); background:var(--erp-hover); }
-.search-launch { flex:none; margin:3px 14px 9px; padding:0 9px; border-radius:7px; gap:9px; height:32px;
-  color:var(--erp-text-secondary); border:1px solid var(--erp-border); background:var(--erp-surface); box-shadow:0 1px 2px #11111904; }
-.search-launch .el-icon { font-size:15px; }
-kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-serif; letter-spacing:.1px; }
-.erp-menu-scroll { flex:1; min-height:0; }
+.brand-row,
+.erp-brand,
+.tool,
+.account-menu,
+.search-launch,
+.tab-link,
+.tabs-frame,
+.erp-header,
+.erp-header-right,
+.menu-section {
+  display: flex;
+  align-items: center;
+}
+.brand-row {
+  height: 54px;
+  padding: 0 12px 0 16px;
+  justify-content: space-between;
+  flex: none;
+}
+.erp-brand {
+  gap: 8px;
+}
+.erp-brand svg {
+  width: 23px;
+  color: var(--erp-blue);
+}
+.erp-brand strong {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.erp-brand small {
+  border-radius: 5px;
+  padding: 1px 6px;
+  color: var(--erp-text-muted);
+  background: var(--erp-surface);
+  border: 1px solid var(--erp-border);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.tool {
+  flex: none;
+  justify-content: center;
+  color: var(--erp-text-secondary);
+  font-size: 16px;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.tool:hover,
+.account-menu:hover,
+.search-launch:hover,
+.erp-tag-tab:hover {
+  color: var(--erp-text);
+  background: var(--erp-hover);
+}
+.search-launch {
+  flex: none;
+  margin: 2px 12px 8px;
+  padding: 0 10px;
+  border-radius: 8px;
+  gap: 8px;
+  height: 32px;
+  color: var(--erp-text-muted);
+  border: 1px solid var(--erp-border);
+  background: var(--erp-surface);
+  box-shadow: var(--erp-shadow-xs);
+  font-size: 12.5px;
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+.search-launch:hover {
+  background: var(--erp-surface);
+  border-color: var(--erp-border-strong);
+  color: var(--erp-text);
+}
+.search-launch .el-icon {
+  font-size: 14px;
+}
+kbd {
+  margin-left: auto;
+  color: var(--erp-text-muted);
+  background: var(--erp-surface-subtle);
+  border: 1px solid var(--erp-border-light);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font: 500 10.5px/1.3 inherit;
+}
+.erp-menu-scroll {
+  flex: 1;
+  min-height: 0;
+}
 .erp-side-menu {
-  padding:0 10px 14px; border:none;
-  --el-menu-bg-color:transparent; --el-menu-text-color:var(--erp-text-secondary);
-  --el-menu-active-color:var(--erp-text); --el-menu-hover-bg-color:var(--erp-hover);
-  --el-menu-base-level-padding:13px; --el-menu-item-font-size:13px;
+  padding: 0 9px 14px;
+  border: none;
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: var(--erp-text-secondary);
+  --el-menu-active-color: var(--erp-text);
+  --el-menu-hover-bg-color: var(--erp-hover);
+  --el-menu-base-level-padding: 10px;
+  --el-menu-item-font-size: 13px;
 }
-.menu-section { width:100%; padding:16px 13px 7px; gap:6px; color:var(--erp-text-muted); font-size:12px; }
-.menu-section .el-icon { font-size:10px; transition:transform .15s; opacity:.5; }
-.menu-section[aria-expanded=false] .el-icon { transform:rotate(-90deg); }
-.menu-section:hover,.menu-section:focus-visible { color:var(--erp-text); }
-.erp-side-menu :deep(.el-menu-item),.erp-side-menu :deep(.el-sub-menu__title) {
-  height:33px; line-height:33px; margin:1px 0; border-radius:6px; font-size:13.5px; letter-spacing:.005em;
+.menu-section {
+  width: 100%;
+  padding: 14px 10px 5px;
+  justify-content: space-between;
+  color: var(--erp-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
 }
-.erp-side-menu :deep(.el-menu-item .el-icon),.erp-side-menu :deep(.el-sub-menu__title .el-icon:first-child) {
-  width:17px; font-size:16px; margin-right:10px; color:var(--erp-text-secondary);
+.menu-section .el-icon {
+  font-size: 10px;
+  transition: transform 0.15s ease;
+  opacity: 0.55;
 }
-.erp-side-menu :deep(.el-menu-item.is-active) { font-weight:600; color:var(--erp-text); background:var(--erp-active); }
-.erp-side-menu :deep(.el-menu-item.is-active .el-icon) { color:var(--erp-blue); }
-.erp-side-menu :deep(.el-menu-item.is-disabled),.erp-side-menu :deep(.el-sub-menu.is-disabled .el-sub-menu__title) {
-  opacity:.72; color:var(--erp-text-muted);
+.menu-section[aria-expanded='false'] .el-icon {
+  transform: rotate(-90deg);
 }
-.erp-side-menu :deep(.el-sub-menu .el-menu-item) { min-width:0; padding-left:40px; }
-.account-dropdown { margin:7px 11px 11px; }
-.account-menu { color:var(--erp-text); gap:10px; width:100%; padding:7px 10px; font-weight:500; font-size:13px; border-radius:7px; text-align:left; }
-.account-menu b { display:grid; place-items:center; flex:none; border-radius:50%; width:28px; height:28px; background:#6465a9; color:#fff; font:600 13px 'Segoe UI',sans-serif; }
-.account-meta { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; line-height:1.25; }
-.account-name { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; font-size:13px; font-weight:550; }
-.account-role { color:var(--erp-text-muted); font-size:11px; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.account-menu .el-icon { color:var(--erp-text-muted); margin-left:auto; }
-.is-collapsed .brand-row,.is-collapsed .account-menu { justify-content:center; padding:0; }
-.is-collapsed .search-launch { margin:3px auto 10px; padding:0 8px; }
-.is-collapsed .erp-side-menu { padding-inline:9px; width:100%; }
-.is-collapsed .erp-side-menu :deep(.el-menu-item .el-icon),.is-collapsed .erp-side-menu :deep(.el-sub-menu__title .el-icon) { margin:0; }
-.is-collapsed .erp-side-menu { --el-menu-base-level-padding:10px; }
-.erp-main { flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden; background:var(--erp-surface);
-  border:1px solid var(--erp-border); border-radius:12px; margin:8px 8px 8px 0; box-shadow:0 1px 3px #10122706; }
-.erp-header { height:var(--erp-header-h); flex:none; padding:0 15px 0 21px; border-bottom:1px solid var(--erp-border); gap:8px; }
-.erp-header-right { margin-left:auto; flex:none; gap:5px; }
-.erp-header-right .el-button { margin:0; height:28px; }
-.erp-store-select { width:150px; margin-right:6px; }
-.erp-store-select :deep(.el-select__wrapper) { min-height:28px; box-shadow:none; font-size:13px; }
-.erp-store-select :deep(.el-select__wrapper:hover) { background:var(--erp-hover); }
-.read-only { display:flex; align-items:center; gap:6px; color:var(--erp-text-muted); font-size:12px; border-right:1px solid var(--erp-border); margin-right:5px; padding-right:15px; white-space:nowrap; }
-.read-only .el-icon { font-size:15px; }
-.tabs-frame { flex:1; min-width:0; gap:4px; }
-.tabs-viewport { position:relative; flex:1; min-width:0; overflow:hidden; }
-.tabs-viewport.fade-left::before, .tabs-viewport.fade-right::after {
-  content:''; position:absolute; top:0; bottom:0; width:22px; pointer-events:none; z-index:2;
+.menu-section:hover,
+.menu-section:focus-visible {
+  color: var(--erp-text);
 }
-.tabs-viewport.fade-left::before { left:0; background:linear-gradient(90deg, var(--erp-surface) 15%, transparent); }
-.tabs-viewport.fade-right::after { right:0; background:linear-gradient(270deg, var(--erp-surface) 15%, transparent); }
-.erp-tabs-scroll { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; scroll-behavior:smooth; }
-.erp-tag-tab { flex:none; display:flex; padding:0 5px; color:var(--erp-text-secondary); align-items:center; border-radius:6px; transition:background .12s, color .12s; }
-.erp-tag-tab.is-active { background:var(--erp-hover); color:var(--erp-text); font-weight:550; }
-.tab-link { height:29px; gap:6px; padding:0 6px; }
-.single-tab-icon { font-size:15px; color:var(--erp-text-secondary); }
-.erp-tag-label { max-width:190px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.erp-tag-close { display:grid; place-items:center; width:18px; height:18px; color:var(--erp-text-muted); border-radius:4px; }
-.erp-tag-close:hover { background:var(--erp-border); color:var(--erp-text); }
-.erp-tag-dirty-dot { display:block; border-radius:50%; background:var(--erp-yellow); width:6px; height:6px; }
-.tabs-more { font-size:12px; }
-.header-tasks { position:relative; }
-.header-tasks.has-running { color:var(--erp-blue); }
+.erp-side-menu :deep(.el-menu-item),
+.erp-side-menu :deep(.el-sub-menu__title) {
+  height: 32px;
+  line-height: 32px;
+  margin: 1px 0;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.erp-side-menu :deep(.el-menu-item .el-icon),
+.erp-side-menu :deep(.el-sub-menu__title .el-icon:first-child) {
+  width: 16px;
+  font-size: 15px;
+  margin-right: 9px;
+  color: var(--erp-text-muted);
+}
+.erp-side-menu :deep(.el-menu-item:hover .el-icon) {
+  color: var(--erp-text-secondary);
+}
+.erp-side-menu :deep(.el-menu-item.is-active) {
+  font-weight: 600;
+  color: var(--erp-text);
+  background: var(--erp-active);
+  box-shadow: inset 0 0 0 1px var(--erp-border);
+}
+.erp-side-menu :deep(.el-menu-item.is-active .el-icon) {
+  color: var(--erp-text);
+}
+.erp-side-menu :deep(.el-sub-menu .el-menu-item) {
+  min-width: 0;
+  padding-left: 34px;
+  font-size: 12.5px;
+}
+.erp-side-menu :deep(.sub-icon) {
+  font-size: 14px;
+  margin-right: 8px;
+}
+.account-dropdown {
+  margin: 6px 10px 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--erp-border);
+}
+.account-menu {
+  color: var(--erp-text);
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  font-weight: 500;
+  font-size: 13px;
+  border-radius: 8px;
+  text-align: left;
+}
+.account-menu b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 7px;
+  width: 28px;
+  height: 28px;
+  background: var(--erp-ink);
+  color: var(--erp-ink-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+.account-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.2;
+}
+.account-name {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.account-role {
+  color: var(--erp-text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account-menu .el-icon {
+  color: var(--erp-text-muted);
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.is-collapsed .brand-row,
+.is-collapsed .account-menu {
+  justify-content: center;
+  padding: 0;
+}
+.is-collapsed .search-launch {
+  margin: 2px auto 8px;
+  padding: 0 8px;
+}
+.is-collapsed .erp-side-menu {
+  padding-inline: 8px;
+  width: 100%;
+  --el-menu-base-level-padding: 10px;
+}
+.is-collapsed .erp-side-menu :deep(.el-menu-item .el-icon),
+.is-collapsed .erp-side-menu :deep(.el-sub-menu__title .el-icon) {
+  margin: 0;
+}
+
+.erp-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--erp-surface);
+  border: 1px solid var(--erp-border);
+  border-radius: 12px;
+  margin: 8px 8px 8px 0;
+  box-shadow: var(--erp-shadow-xs);
+}
+.erp-header {
+  height: var(--erp-header-h);
+  flex: none;
+  padding: 0 14px 0 18px;
+  border-bottom: 1px solid var(--erp-border-light);
+  gap: 8px;
+  background: var(--erp-surface);
+}
+.erp-header-right {
+  margin-left: auto;
+  flex: none;
+  gap: 6px;
+}
+.erp-header-right .el-button {
+  margin: 0;
+  height: 29px;
+}
+.erp-store-select {
+  width: 162px;
+  margin-right: 4px;
+}
+.erp-store-select :deep(.el-select__wrapper) {
+  min-height: 29px;
+  background: var(--erp-surface-subtle);
+  box-shadow: 0 0 0 1px var(--erp-border) inset;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.erp-store-select.has-store :deep(.el-select__wrapper) {
+  background: var(--erp-surface);
+}
+.erp-store-select :deep(.el-select__wrapper:hover) {
+  box-shadow: 0 0 0 1px var(--erp-border-strong) inset;
+}
+.store-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--erp-text-muted);
+  display: inline-block;
+}
+.store-dot.is-active {
+  background: var(--erp-green);
+}
+.read-only {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--erp-yellow);
+  background: var(--erp-yellow-soft);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.read-only .el-icon {
+  font-size: 14px;
+}
+.tabs-frame {
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+.tabs-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.tabs-viewport.fade-left::before,
+.tabs-viewport.fade-right::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 22px;
+  pointer-events: none;
+  z-index: 2;
+}
+.tabs-viewport.fade-left::before {
+  left: 0;
+  background: linear-gradient(90deg, var(--erp-surface) 15%, transparent);
+}
+.tabs-viewport.fade-right::after {
+  right: 0;
+  background: linear-gradient(270deg, var(--erp-surface) 15%, transparent);
+}
+.erp-tabs-scroll {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+}
+.erp-tag-tab {
+  flex: none;
+  display: flex;
+  padding: 0 4px;
+  color: var(--erp-text-secondary);
+  align-items: center;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.erp-tag-tab.is-active {
+  background: var(--erp-surface-muted);
+  border-color: var(--erp-border);
+  color: var(--erp-text);
+  font-weight: 600;
+}
+.tab-link {
+  height: 28px;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 12.5px;
+}
+.single-tab-icon {
+  font-size: 14px;
+  color: var(--erp-text-muted);
+}
+.erp-tag-label {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.erp-tag-close {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--erp-text-muted);
+  border-radius: 4px;
+}
+.erp-tag-close:hover {
+  background: var(--erp-border);
+  color: var(--erp-text);
+}
+.erp-tag-dirty-dot {
+  display: block;
+  border-radius: 50%;
+  background: var(--erp-yellow);
+  width: 6px;
+  height: 6px;
+}
+.tabs-more {
+  font-size: 12px;
+}
+.header-tasks {
+  position: relative;
+}
+.header-tasks.has-running {
+  color: var(--erp-blue);
+  background: var(--erp-blue-soft);
+}
 .task-badge {
-  position:absolute; top:-4px; right:-5px; min-width:16px; padding:0 3px; border-radius:10px;
-  font:600 10px/16px system-ui; background:var(--erp-blue); color:#fff; text-align:center;
-  animation:taskPulse 1.8s ease-in-out infinite;
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font: 600 10px/16px system-ui;
+  background: var(--erp-blue);
+  color: #fff;
+  text-align: center;
+  animation: taskPulse 1.8s ease-in-out infinite;
 }
-@keyframes taskPulse { 0%,100% { opacity:1; } 50% { opacity:.65; } }
-.erp-workspace { flex:1; min-height:0; overflow:auto; position:relative; }
-.mobile-shade,.mobile-only { display:none; }
-@media(max-height:805px){
-  .menu-section { padding-top:11px; padding-bottom:4px; }
-  .erp-side-menu :deep(.el-menu-item),.erp-side-menu :deep(.el-sub-menu__title) { height:31px; line-height:31px; }
+@keyframes taskPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
 }
-@media(max-width:1060px){
-  .erp-header .header-pair { display:none; }
+.erp-workspace {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
 }
-@media(max-width:900px){
-  .erp-main { margin:0; border:0; border-radius:0; }
-  .mobile-only { display:flex; }
-  .erp-sidebar { position:absolute; inset:0 auto 0 0; box-shadow:7px 0 30px #18182919; }
-  .is-collapsed .erp-sidebar { display:none; }
-  .mobile-shade { display:block; position:absolute; inset:0; background:#19193133; z-index:19; }
-  .erp-header { padding:0 10px; gap:6px; }
-  .erp-header .header-pair,.erp-header .header-create,.erp-header .header-tasks,.erp-header .header-theme,.read-only .el-icon { display:none; }
-  .erp-store-select { width:126px; margin-right:0; }
-  .read-only { padding:0 6px; border:0; margin:0; }
-  .erp-header-right { gap:3px; }
-  .erp-tag-tab { min-width:0; max-width:100%; }
-  .tab-link { min-width:0; }
-  .erp-tag-close,.tabs-more { flex:none; }
-  .erp-tag-tab:not(.is-active) { display:none; }
-  .erp-tag-label { max-width:clamp(74px,calc(100vw - 250px),160px); }
+.mobile-shade,
+.mobile-only {
+  display: none;
 }
-@media(max-width:520px){
-  .erp-store-select { width:clamp(98px,calc(100vw - 245px),132px); }
-  .erp-header { padding:0 6px; gap:3px; }
-  .read-only { max-width:85px; white-space:normal; }
-  .erp-tag-tab,.tab-link { padding:0 4px; }
+
+@media (max-height: 805px) {
+  .menu-section {
+    padding-top: 10px;
+    padding-bottom: 3px;
+  }
+  .erp-side-menu :deep(.el-menu-item),
+  .erp-side-menu :deep(.el-sub-menu__title) {
+    height: 30px;
+    line-height: 30px;
+  }
+}
+@media (max-width: 1060px) {
+  .erp-header .header-pair {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .erp-main {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .mobile-only {
+    display: flex;
+  }
+  .erp-sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    box-shadow: var(--erp-shadow-float);
+  }
+  .is-collapsed .erp-sidebar {
+    display: none;
+  }
+  .mobile-shade {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 16, 20, 0.36);
+    z-index: 19;
+  }
+  .erp-header {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .erp-header .header-pair,
+  .erp-header .header-create,
+  .erp-header .header-tasks,
+  .erp-header .header-theme,
+  .read-only .el-icon {
+    display: none;
+  }
+  .erp-store-select {
+    width: 130px;
+    margin-right: 0;
+  }
+  .read-only {
+    padding: 2px 7px;
+    margin: 0;
+  }
+  .erp-header-right {
+    gap: 4px;
+  }
+  .erp-tag-tab {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .tab-link {
+    min-width: 0;
+  }
+  .erp-tag-close,
+  .tabs-more {
+    flex: none;
+  }
+  .erp-tag-tab:not(.is-active) {
+    display: none;
+  }
+  .erp-tag-label {
+    max-width: clamp(74px, calc(100vw - 250px), 160px);
+  }
+}
+@media (max-width: 520px) {
+  .erp-store-select {
+    width: clamp(98px, calc(100vw - 245px), 132px);
+  }
+  .erp-header {
+    padding: 0 6px;
+    gap: 3px;
+  }
+  .read-only {
+    max-width: 85px;
+    white-space: normal;
+  }
+  .erp-tag-tab,
+  .tab-link {
+    padding: 0 4px;
+  }
 }
 </style>

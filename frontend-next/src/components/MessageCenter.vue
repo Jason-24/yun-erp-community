@@ -134,19 +134,20 @@ onBeforeUnmount(()=>{version++;window.clearInterval(timer);document.removeEventL
 </script>
 
 <style scoped>
-.header-notices{position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none;background:none;border:0;color:var(--erp-text-secondary);font-size:16px;width:29px;height:29px;border-radius:6px}
-.header-notices:hover{background:var(--erp-hover)}
-.inbox-count{position:absolute;top:-4px;right:-5px;font:600 10px/16px system-ui;background:var(--erp-red);color:white;min-width:16px;border-radius:10px;padding:0 3px}
+.header-notices{position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none;background:none;border:0;color:var(--erp-text-secondary);font-size:16px;width:30px;height:30px;border-radius:7px;transition:background-color .12s ease,color .12s ease}
+.header-notices:hover{background:var(--erp-hover);color:var(--erp-text)}
+.inbox-count{position:absolute;top:-4px;right:-4px;font:600 10px/16px system-ui;background:var(--erp-red);color:#fff;min-width:16px;border-radius:999px;padding:0 4px;text-align:center}
 header,.filters,.actions,.entry{display:flex;gap:10px;align-items:center}
-header,.filters{justify-content:space-between;margin-bottom:14px;flex-wrap:wrap}
+header,.filters{justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
 .actions{justify-content:flex-end;margin-top:6px}
-article{border-top:1px solid var(--erp-border-light);padding:14px 0 10px}
-.entry{width:100%;padding:0;background:none;border:none;cursor:pointer;text-align:left;color:inherit}
+article{border-top:1px solid var(--erp-border-light);padding:12px 0 10px}
+.entry{width:100%;padding:6px 8px;margin:0 -8px;border-radius:8px;background:none;border:none;cursor:pointer;text-align:left;color:inherit;transition:background-color .12s ease}
+.entry:hover{background:var(--erp-surface-subtle)}
 .content{flex:1;min-width:0;overflow-wrap:anywhere}
 .dot{width:7px;height:7px;border-radius:100%;flex-shrink:0}
 .fresh .dot{background:var(--erp-blue)}
-strong{font-size:14px;font-weight:550}
+strong{font-size:13.5px;font-weight:600}
 .entry:hover strong{color:var(--erp-blue)}
-p{color:var(--erp-text-secondary);font-size:13px;line-height:1.5;margin:6px 0}
-small{font-size:12px;color:var(--erp-text-muted);max-width:190px;overflow-wrap:anywhere}
+p{color:var(--erp-text-secondary);font-size:12.5px;line-height:1.5;margin:5px 0}
+small{font-size:11.5px;color:var(--erp-text-muted);max-width:190px;overflow-wrap:anywhere}
 </style>
