@@ -3,22 +3,27 @@
   <router-view v-if="signedIn" />
   <main v-else class="entry">
     <form @submit.prevent="login">
-      <div class="identity"><YunMark /><strong>YunERP</strong><span>{{ demo ? '只读演示' : '本地工作台' }}</span></div>
-      <h1>{{ loading ? '正在连接本机服务' : setup ? '设置管理员密码' : '登录工作台' }}</h1>
+      <div class="identity"><YunMark /><strong>YunERP</strong><span>{{ demo ? t('只读演示') : t('本地工作台') }}</span></div>
+      <div class="login-title">
+        <h1>{{ loading ? t('正在连接本机服务') : setup ? t('设置管理员密码') : t('登录工作台') }}</h1>
+        <LanguageSwitcher />
+      </div>
       <template v-if="!loading">
-        <p v-if="setup">{{ demo ? '为本次预览设置独立密码，至少 8 位。' : '首次使用请为本机 admin 账号设置至少 8 位密码。' }}</p>
-        <label>账号<input v-model.trim="username" :readonly="setup" required autocomplete="username"></label>
-        <label>密码<input v-model="password" type="password" :minlength="setup ? 8 : 1" required
+        <p v-if="setup">{{ demo ? t('为本次预览设置独立密码，至少 8 位。') : t('首次使用请为本机 admin 账号设置至少 8 位密码。') }}</p>
+        <label>{{ t('账号') }}<input v-model.trim="username" :readonly="setup" required autocomplete="username"></label>
+        <label>{{ t('密码') }}<input v-model="password" type="password" :minlength="setup ? 8 : 1" required
           :autocomplete="setup ? 'new-password' : 'current-password'"></label>
-        <label v-if="setup">确认密码<input v-model="repeat" type="password" required autocomplete="new-password"></label>
-        <button :disabled="busy">{{ busy ? '请稍候…' : setup ? '创建管理员并进入' : '登录' }}</button>
+        <label v-if="setup">{{ t('确认密码') }}<input v-model="repeat" type="password" required autocomplete="new-password"></label>
+        <button :disabled="busy">{{ busy ? t('请稍候…') : setup ? t('创建管理员并进入') : t('登录') }}</button>
       </template>
-      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="error" role="alert">{{ t(error) }}</p>
     </form>
   </main>
 </template>
 
 <script setup lang="ts">
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import { t } from '@/i18n'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
@@ -116,7 +121,8 @@ form { width:min(410px,100%); padding:clamp(22px,5vw,36px); border-radius:12px; 
 .identity svg { width:36px; color:var(--erp-blue); }
 .identity span { color:var(--erp-text-muted); margin-left:auto; font-size:12px; background:var(--erp-surface-subtle); padding:4px 9px; border-radius:5px; }
 strong { color:var(--erp-text); font-size:21px; letter-spacing:-.6px }
-h1 { font-size:22px; margin:16px 0 20px }
+.login-title { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:16px 0 20px }
+h1 { flex:1 1 160px; font-size:22px; margin:0 }
 label { display:block; font-weight:500; margin:14px 0 }
 input,button { display:block; font:inherit; width:100%; border-radius:7px; padding:11px; margin-top:6px; box-sizing:border-box }
 input { border:1px solid var(--erp-border); color:var(--erp-text); background:var(--erp-surface) }

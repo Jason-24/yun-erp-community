@@ -115,7 +115,8 @@
 
 - 「定价计算器」按系统汇率和 FBO 运费配置反推售价或核算利润。采购成本、国内运费用人民币填写，售价用卢布填写，佣金和利润率按百分数填写。导入的 CEL 运费表供浏览器扩展定价使用。「类目佣金」可导入和检索官方佣金表。
 - 「汇率设置」按 `1 CNY = x RUB` 维护。定价和销售统计使用同一汇率，提示版本过期时刷新后重新测算。
-- 在「AI 模型配置」设置密钥、服务地址和提示词，测试连接后再用于类目匹配或文案生成。AI 图片还要求服务支持 `/images/generations`，生成结果保存到图片库。
+- 在「AI 模型配置」设置密钥、服务地址和文案模型。测试连接使用 `/chat/completions`。预览提示词仅在本机替换变量。保存后编辑器和 AI 文案共用该模板，停用自定义模板时使用内置模板。
+- [AI 图片](../README.md#ai-工具)和文案使用同一服务商和密钥，图片模型单独填写。文生图需要 `/images/generations`，使用参考图需要 `/images/edits`。参考图可使用公网 PNG、JPEG、WebP 链接，单张不超过 10 MB。每次生成 1 至 4 张，成功的图片会保存到图片库。
 
 ### 商品图片与富内容
 
@@ -177,7 +178,8 @@ npm --prefix frontend-next run dev
 ### 验证命令
 
 ```bash
-# 前端类型检查与生产构建
+# 前端词条校验、类型检查与生产构建
+npm --prefix frontend-next run test:i18n
 npm --prefix frontend-next run typecheck
 npm --prefix frontend-next run build
 
@@ -190,6 +192,7 @@ python -m playwright install chromium
 python frontend-next/tests/erp_browser.py
 python frontend-next/tests/demo_browser.py
 python frontend-next/tests/permissions_browser.py
+python frontend-next/tests/ai_browser.py
 ```
 
 在 Windows PowerShell 中先运行 `$env:PYTHONUTF8 = "1"`，让测试和子进程统一用 UTF-8 读写。可用 `.\.venv\Scripts\python.exe` 替换上面的 `python`，macOS / Linux 使用 `.venv/bin/python`。单独检查 Flask 静态资源服务时，将匹配模式改为 `"test_static_assets.py"`。
@@ -199,6 +202,8 @@ python frontend-next/tests/permissions_browser.py
 [演示回归测试](../frontend-next/tests/demo_browser.py) 使用临时数据库检查管理员初始化、采集箱、模拟上架记录，以及禁止配对和提交上架的限制。可选的供应商工作簿测试分别读取环境变量 `CEL_TEST_WORKBOOK` 和 `COMMISSION_TEST_WORKBOOK` 指定的文件，未设置时跳过。
 
 [权限回归测试](../frontend-next/tests/permissions_browser.py) 使用临时数据库和独立浏览器会话，检查账号创建、店铺分配、自定义角色、日志查询、受限页面直链、停用与启用、改密及配对撤销。
+
+[AI 回归测试](../frontend-next/tests/ai_browser.py) 使用临时数据库和模拟模型响应，验证连接测试、提示词预览、自定义文案、草稿确认、类目保存和图片入库。无需配置真实密钥，不产生模型费用。
 
 [扩展定价回归测试](../extension/tests/pricing.browser.cjs) 使用 Node 版 Playwright、Chromium 和已构建的前端。默认使用项目的 `.venv`，可通过 `YUN_ERP_TEST_PYTHON`、`PLAYWRIGHT_MODULE` 和 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定 Python、模块与浏览器路径。
 

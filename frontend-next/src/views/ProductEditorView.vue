@@ -4,20 +4,20 @@
     <!-- Sticky Top Header & Actions -->
     <div class="editor-header">
       <div class="editor-header-left">
-        <el-button size="small" :icon="ArrowLeft" @click="goBack">返回采集箱</el-button>
+        <el-button size="small" :icon="ArrowLeft" @click="goBack">{{ t('返回采集箱') }}</el-button>
         <div class="editor-title-wrap">
-          <strong class="editor-head-title" :title="form.title">{{ form.title || '未命名商品' }}</strong>
+          <strong class="editor-head-title" :title="form.title">{{ form.title || t('未命名商品') }}</strong>
           <el-tag :type="isDirty ? 'warning' : 'success'" size="small" effect="light">
-            {{ isDirty ? '有未保存修改' : '已同步' }}
+            {{ isDirty ? t('有未保存修改') : t('已同步') }}
           </el-tag>
         </div>
       </div>
 
       <div class="editor-header-actions">
-        <span class="shortcut-tip">{{ attrLoading ? '正在加载类目属性…' : 'Ctrl+S 暂存' }}</span>
-        <el-button size="small" :disabled="attrLoading" :loading="saving" @click="saveDraft(false)">暂存草稿</el-button>
-        <el-button type="primary" size="small" :disabled="attrLoading" :loading="saving" @click="saveDraft(true)">保存并关闭</el-button>
-        <el-button v-if="session.can('publish.submit')" type="success" size="small" :disabled="attrLoading" :loading="saving" @click="openPublish">保存并上架</el-button>
+        <span class="shortcut-tip">{{ attrLoading ? t('正在加载类目属性…') : t('Ctrl+S 暂存') }}</span>
+        <el-button size="small" :disabled="attrLoading" :loading="saving" @click="saveDraft(false)">{{ t('暂存草稿') }}</el-button>
+        <el-button type="primary" size="small" :disabled="attrLoading" :loading="saving" @click="saveDraft(true)">{{ t('保存并关闭') }}</el-button>
+        <el-button v-if="session.can('publish.submit')" type="success" size="small" :disabled="attrLoading" :loading="saving" @click="openPublish">{{ t('保存并上架') }}</el-button>
       </div>
     </div>
 
@@ -26,7 +26,7 @@
       <div class="preflight-left">
         <span class="preflight-dot" :class="preflightIssues.length ? 'is-warn' : 'is-ok'" />
         <template v-if="preflightIssues.length">
-          <span class="preflight-text">发布前待完善 <strong>{{ preflightIssues.length }}</strong> 项：</span>
+          <span class="preflight-text">{{ t('发布前待完善') }} <strong>{{ preflightIssues.length }}</strong> {{ t('项：') }}</span>
           <div class="preflight-chips">
             <button
               v-for="issue in preflightIssues"
@@ -39,8 +39,8 @@
             </button>
           </div>
         </template>
-        <span v-else-if="attrLoading" class="preflight-text">正在加载 Ozon 类目必填属性…</span>
-        <span v-else class="preflight-text is-ok-text">✓ 核心必填项已就绪，可直接保存或上架到 Ozon</span>
+        <span v-else-if="attrLoading" class="preflight-text">{{ t('正在加载 Ozon 类目必填属性…') }}</span>
+        <span v-else class="preflight-text is-ok-text">{{ t('✓ 核心必填项已就绪，可直接保存或上架到 Ozon') }}</span>
       </div>
       <el-button
         v-if="preflightIssues.length"
@@ -49,7 +49,7 @@
         plain
         @click="jumpToIssue(preflightIssues[0])"
       >
-        定位缺项 →
+        {{ t('定位缺项 →') }}
       </el-button>
     </div>
 
@@ -60,62 +60,62 @@
         <el-tab-pane name="basic">
           <template #label>
             <span class="tab-label">
-              基础信息
+              {{ t('基础信息') }}
               <span v-if="sectionMissing.basic" class="tab-badge is-err">{{ sectionMissing.basic }}</span>
             </span>
           </template>
 
           <div class="editor-section-card">
             <el-form label-width="115px" label-position="right" style="max-width: 960px">
-              <el-form-item label="Ozon 类目" required>
+              <el-form-item :label="t('Ozon 类目')" required>
                 <div class="cat-selector-row" :class="{ 'erp-focus-pulse': focusedTarget === 'category' }">
                   <div class="cat-display">
-                    <el-tag v-if="form.descriptionCategoryId" type="success" size="small" effect="light">已选</el-tag>
-                    <el-tag v-else type="warning" size="small" effect="light">未选</el-tag>
+                    <el-tag v-if="form.descriptionCategoryId" type="success" size="small" effect="light">{{ t('已选') }}</el-tag>
+                    <el-tag v-else type="warning" size="small" effect="light">{{ t('未选') }}</el-tag>
                     <span class="cat-path-text">
-                      {{ categoryLabel || '请选择或使用 AI 自动匹配 Ozon 类目' }}
+                      {{ categoryLabel || t('请选择或使用 AI 自动匹配 Ozon 类目') }}
                     </span>
                   </div>
-                  <el-button type="primary" plain @click="categoryDrawerVisible = true">选择类目</el-button>
-                  <el-button :loading="aiMatchingCat" @click="runAiCategoryMatch">AI 智能匹配</el-button>
+                  <el-button type="primary" plain @click="categoryDrawerVisible = true">{{ t('选择类目') }}</el-button>
+                  <el-button :loading="aiMatchingCat" @click="runAiCategoryMatch">{{ t('AI 智能匹配') }}</el-button>
                 </div>
               </el-form-item>
 
-              <el-form-item label="商品标题" required>
+              <el-form-item :label="t('商品标题')" required>
                 <div class="title-input-row" :class="{ 'erp-focus-pulse': focusedTarget === 'title' }">
                   <el-input
                     ref="titleInputRef"
                     v-model="form.title"
                     maxlength="200"
                     show-word-limit
-                    placeholder="填写俄语或中文商品标题（最多 200 字符）"
+                    :placeholder="t('填写俄语或中文商品标题（最多 200 字符）')"
                   />
-                  <el-button @click="capitalizeTitle" title="首字母大写">Abc</el-button>
-                  <el-button type="primary" plain :loading="aiLoading.title" @click="runAiField('title')">
-                    AI 生成
+                  <el-button @click="capitalizeTitle" :title="t('首字母大写')">Abc</el-button>
+                  <el-button type="primary" plain @click="aiField = 'title'">
+                    {{ t('AI 生成') }}
                   </el-button>
                 </div>
               </el-form-item>
 
               <el-row :gutter="16">
                 <el-col :span="12">
-                  <el-form-item label="型号/合并编号">
-                    <el-input v-model="form.mergeCode" placeholder="同款多色合并卡片时共用同一型号名" />
+                  <el-form-item :label="t('型号/合并编号')">
+                    <el-input v-model="form.mergeCode" :placeholder="t('同款多色合并卡片时共用同一型号名')" />
                   </el-form-item>
                 </el-col>
                 <el-col :span="12">
-                  <el-form-item label="商品分组">
-                    <el-input v-model="form.group" placeholder="如：3C数码 / 家居日用" />
+                  <el-form-item :label="t('商品分组')">
+                    <el-input v-model="form.group" :placeholder="t('如：3C数码 / 家居日用')" />
                   </el-form-item>
                 </el-col>
               </el-row>
 
-              <el-form-item label="内部备注">
+              <el-form-item :label="t('内部备注')">
                 <el-input
                   v-model="form.note"
                   type="textarea"
                   :rows="2"
-                  placeholder="仅内部查看，不同步到 Ozon"
+                  :placeholder="t('仅内部查看，不同步到 Ozon')"
                 />
               </el-form-item>
             </el-form>
@@ -126,7 +126,7 @@
         <el-tab-pane name="attributes">
           <template #label>
             <span class="tab-label">
-              产品属性
+              {{ t('产品属性') }}
               <span v-if="sectionMissing.attributes" class="tab-badge is-err">{{ sectionMissing.attributes }}</span>
               <span v-else-if="categoryAttrs.length" class="tab-badge">{{ categoryAttrs.length }}</span>
             </span>
@@ -135,15 +135,15 @@
           <div class="editor-section-card" v-loading="attrLoading">
             <div class="attr-toolbar">
               <el-radio-group v-model="attrFilterMode" size="small">
-                <el-radio-button value="all">全部 ({{ categoryAttrs.length }})</el-radio-button>
-                <el-radio-button value="required">必填 ({{ requiredAttrCount }})</el-radio-button>
-                <el-radio-button value="missing">仅看缺项 ({{ missingRequiredAttrs.length }})</el-radio-button>
+                <el-radio-button value="all">{{ t('全部 ({count})', { count: categoryAttrs.length }) }}</el-radio-button>
+                <el-radio-button value="required">{{ t('必填 ({requiredAttrCount})', { requiredAttrCount }) }}</el-radio-button>
+                <el-radio-button value="missing">{{ t('仅看缺项 ({count})', { count: missingRequiredAttrs.length }) }}</el-radio-button>
               </el-radio-group>
 
               <div style="display: flex; gap: 8px; align-items: center">
                 <el-input
                   v-model="attrSearch"
-                  placeholder="筛选属性名称..."
+                  :placeholder="t('筛选属性名称...')"
                   clearable
                   style="width: 220px"
                 />
@@ -151,19 +151,19 @@
                   v-if="form.descriptionCategoryId && form.typeId"
                   @click="loadAttributes(true)"
                 >
-                  刷新属性与选项
+                  {{ t('刷新属性与选项') }}
                 </el-button>
               </div>
             </div>
 
             <el-empty
               v-if="!form.descriptionCategoryId"
-              description="请先在「基础信息」中选择 Ozon 商品类目，再填写类目属性"
+              :description="t('请先在「基础信息」中选择 Ozon 商品类目，再填写类目属性')"
             >
-              <el-button type="primary" @click="categoryDrawerVisible = true">立即选择类目</el-button>
+              <el-button type="primary" @click="categoryDrawerVisible = true">{{ t('立即选择类目') }}</el-button>
             </el-empty>
 
-            <el-empty v-else-if="!visibleAttrs.length" description="当前筛选条件下没有属性" :image-size="60" />
+            <el-empty v-else-if="!visibleAttrs.length" :description="t('当前筛选条件下没有属性')" :image-size="60" />
 
             <el-form v-else label-width="175px" label-position="right" class="attr-grid">
               <el-form-item
@@ -193,7 +193,7 @@
                   clearable
                   :remote-method="(q: string) => searchAttrOptions(attr, q)"
                   :loading="Boolean(attrOptionLoading[attr.id])"
-                  placeholder="输入关键词搜索选项"
+                  :placeholder="t('输入关键词搜索选项')"
                   style="width: 100%"
                   @visible-change="(open: boolean) => open && ensureAttrOptions(attr)"
                   @change="markDirty"
@@ -212,8 +212,8 @@
                   v-model="attrValues[attr.id]"
                   @change="markDirty"
                 >
-                  <el-radio value="true">是 (Да)</el-radio>
-                  <el-radio value="false">否 (Нет)</el-radio>
+                  <el-radio value="true">{{ t('是 (Да)') }}</el-radio>
+                  <el-radio value="false">{{ t('否 (Нет)') }}</el-radio>
                 </el-radio-group>
 
                 <!-- Numeric -->
@@ -229,7 +229,7 @@
                 <el-input
                   v-else
                   v-model="attrValues[attr.id]"
-                  :placeholder="attr.description ? attr.description.slice(0, 40) : '请输入属性值'"
+                  :placeholder="attr.description ? attr.description.slice(0, 40) : t('请输入属性值')"
                   @input="markDirty"
                 />
               </el-form-item>
@@ -240,19 +240,19 @@
         <!-- TAB 3: Description & Rich Content -->
         <el-tab-pane name="details">
           <template #label>
-            <span class="tab-label">描述与图文</span>
+            <span class="tab-label">{{ t('描述与图文') }}</span>
           </template>
 
           <div class="editor-section-card">
             <el-form label-width="115px" style="max-width: 980px">
-              <el-form-item label="商品简介">
+              <el-form-item :label="t('商品简介')">
                 <div style="width: 100%">
                   <div style="display: flex; justify-content: space-between; margin-bottom: 6px">
                     <span style="font-size: 12px; color: var(--erp-text-muted)">
-                      对应 Ozon 简介（Аннотация / 4191）：建议用俄文描述，不能带 HTML 或外链，≤ 6000 字符
+                      {{ t('对应 Ozon 简介（Аннотация / 4191）：建议用俄文描述，不能带 HTML 或外链，≤ 6000 字符') }}
                     </span>
-                    <el-button size="small" type="primary" plain :loading="aiLoading.description" @click="runAiField('description')">
-                      AI 生成简介
+                    <el-button size="small" type="primary" plain @click="aiField = 'description'">
+                      {{ t('AI 生成简介') }}
                     </el-button>
                   </div>
                   <el-input
@@ -261,18 +261,18 @@
                     :rows="6"
                     maxlength="6000"
                     show-word-limit
-                    placeholder="填写商品核心卖点、材质、尺寸与适用场景..."
+                    :placeholder="t('填写商品核心卖点、材质、尺寸与适用场景...')"
                   />
                 </div>
               </el-form-item>
 
-              <el-form-item label="图文富内容">
+              <el-form-item :label="t('图文富内容')">
                 <div style="width: 100%">
                   <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px">
-                    <el-button type="primary" @click="openRichEditorDrawer">打开可视化图文编辑器</el-button>
-                    <el-button @click="formatRichJson">格式化 JSON</el-button>
-                    <el-tag v-if="form.richContent" type="success" size="small" effect="light">已配置 Rich-Content</el-tag>
-                    <el-tag v-else type="info" size="small" effect="plain">未配置（可选）</el-tag>
+                    <el-button type="primary" @click="openRichEditorDrawer">{{ t('打开可视化图文编辑器') }}</el-button>
+                    <el-button @click="formatRichJson">{{ t('格式化 JSON') }}</el-button>
+                    <el-tag v-if="form.richContent" type="success" size="small" effect="light">{{ t('已配置 Rich-Content') }}</el-tag>
+                    <el-tag v-else type="info" size="small" effect="plain">{{ t('未配置（可选）') }}</el-tag>
                   </div>
                   <el-input
                     v-model="form.richContent"
@@ -291,7 +291,7 @@
         <el-tab-pane name="skus" lazy>
           <template #label>
             <span class="tab-label">
-              SKU 与图片
+              {{ t('SKU 与图片') }}
               <span v-if="sectionMissing.skus" class="tab-badge is-err">{{ sectionMissing.skus }}</span>
               <span v-else class="tab-badge">{{ form.skus.length }}</span>
             </span>
@@ -300,44 +300,44 @@
           <div class="editor-section-card">
             <div class="sku-bar">
               <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap">
-                <el-checkbox v-model="autoOldPrice">划线价跟随售价（×1.2）</el-checkbox>
-                <el-button type="primary" plain size="small" :icon="Plus" @click="addSkuRow">添加一行 SKU</el-button>
+                <el-checkbox v-model="autoOldPrice">{{ t('划线价跟随售价（×1.2）') }}</el-checkbox>
+                <el-button type="primary" plain size="small" :icon="Plus" @click="addSkuRow">{{ t('添加一行 SKU') }}</el-button>
 
                 <!-- Batch Fill Popover -->
                 <el-popover placement="bottom-start" :width="340" trigger="click">
                   <template #reference>
-                    <el-button size="small">批量填充价格 / 库存 / 重量</el-button>
+                    <el-button size="small">{{ t('批量填充价格 / 库存 / 重量') }}</el-button>
                   </template>
                   <el-form label-width="76px" size="small">
-                    <el-form-item label="统一售价">
-                      <el-input-number v-model="batchFill.price" :min="0" :precision="2" style="width: 100%" placeholder="留空不改" />
+                    <el-form-item :label="t('统一售价')">
+                      <el-input-number v-model="batchFill.price" :min="0" :precision="2" style="width: 100%" :placeholder="t('留空不改')" />
                     </el-form-item>
-                    <el-form-item label="统一库存">
-                      <el-input-number v-model="batchFill.stock" :min="0" :step="1" style="width: 100%" placeholder="留空不改" />
+                    <el-form-item :label="t('统一库存')">
+                      <el-input-number v-model="batchFill.stock" :min="0" :step="1" style="width: 100%" :placeholder="t('留空不改')" />
                     </el-form-item>
-                    <el-form-item label="重量 (g)">
-                      <el-input-number v-model="batchFill.weight" :min="0" :step="10" style="width: 100%" placeholder="留空不改" />
+                    <el-form-item :label="t('重量 (g)')">
+                      <el-input-number v-model="batchFill.weight" :min="0" :step="10" style="width: 100%" :placeholder="t('留空不改')" />
                     </el-form-item>
-                    <el-form-item label="长×宽×高">
+                    <el-form-item :label="t('长×宽×高')">
                       <div style="display: flex; gap: 4px">
-                        <el-input-number v-model="batchFill.length" :min="0" :controls="false" placeholder="长" />
-                        <el-input-number v-model="batchFill.width" :min="0" :controls="false" placeholder="宽" />
-                        <el-input-number v-model="batchFill.height" :min="0" :controls="false" placeholder="高" />
+                        <el-input-number v-model="batchFill.length" :min="0" :controls="false" :placeholder="t('长')" />
+                        <el-input-number v-model="batchFill.width" :min="0" :controls="false" :placeholder="t('宽')" />
+                        <el-input-number v-model="batchFill.height" :min="0" :controls="false" :placeholder="t('高')" />
                       </div>
                     </el-form-item>
                     <div style="text-align: right">
-                      <el-button type="primary" size="small" @click="applyBatchFill">应用到全部 SKU</el-button>
+                      <el-button type="primary" size="small" @click="applyBatchFill">{{ t('应用到全部 SKU') }}</el-button>
                     </div>
                   </el-form>
                 </el-popover>
               </div>
               <span style="font-size: 12px; color: var(--erp-text-muted)">
-                点击缩略图可在右侧抽屉管理该 SKU 图片及采集素材图
+                {{ t('点击缩略图可在右侧抽屉管理该 SKU 图片及采集素材图') }}
               </span>
             </div>
 
             <el-table :data="form.skus" border size="small" style="width: 100%">
-              <el-table-column label="图片" width="76" align="center" fixed="left">
+              <el-table-column :label="t('图片')" width="76" align="center" fixed="left">
                 <template #default="{ row, $index }">
                   <div
                     class="sku-cover-box"
@@ -345,31 +345,31 @@
                     @click="openSkuImageDrawer($index)"
                   >
                     <img v-if="skuCover(row)" :src="imagePreviewUrl(skuCover(row))" alt="" referrerpolicy="no-referrer" />
-                    <span v-else>+ 图</span>
-                    <span class="sku-img-count">{{ (row.images?.length || 0) }}张</span>
+                    <span v-else>{{ t('+ 图') }}</span>
+                    <span class="sku-img-count">{{ t('{value}张', { value: (row.images?.length || 0) }) }}</span>
                   </div>
                 </template>
               </el-table-column>
 
-              <el-table-column label="规格 / 颜色" min-width="150">
+              <el-table-column :label="t('规格 / 颜色')" min-width="150">
                 <template #default="{ row }">
-                  <el-input v-model="row.specLabel" placeholder="如：黑色 / L" @input="syncSpecLabelToCombo(row)" />
+                  <el-input v-model="row.specLabel" :placeholder="t('如：黑色 / L')" @input="syncSpecLabelToCombo(row)" />
                 </template>
               </el-table-column>
 
-              <el-table-column label="货号 (Offer ID)" min-width="145">
+              <el-table-column :label="t('货号 (Offer ID)')" min-width="145">
                 <template #default="{ row }">
-                  <el-input v-model="row.skuCode" placeholder="留空自动生成" class="mono" />
+                  <el-input v-model="row.skuCode" :placeholder="t('留空自动生成')" class="mono" />
                 </template>
               </el-table-column>
 
-              <el-table-column label="货源价" width="95">
+              <el-table-column :label="t('货源价')" width="95">
                 <template #default="{ row }">
                   <el-input-number v-model="row.sourcePrice" :min="0" :controls="false" style="width: 100%" />
                 </template>
               </el-table-column>
 
-              <el-table-column label="售价 *" width="105">
+              <el-table-column :label="t('售价 *')" width="105">
                 <template #default="{ row }">
                   <el-input-number
                     v-model="row.price"
@@ -384,19 +384,19 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="划线价" width="100">
+              <el-table-column :label="t('划线价')" width="100">
                 <template #default="{ row }">
                   <el-input-number v-model="row.oldPrice" :min="0" :precision="2" :controls="false" style="width: 100%" />
                 </template>
               </el-table-column>
 
-              <el-table-column label="库存" width="82">
+              <el-table-column :label="t('库存')" width="82">
                 <template #default="{ row }">
                   <el-input-number v-model="row.stock" :min="0" :step="1" :controls="false" style="width: 100%" />
                 </template>
               </el-table-column>
 
-              <el-table-column label="重量(g) *" width="92">
+              <el-table-column :label="t('重量(g) *')" width="92">
                 <template #default="{ row }">
                   <el-input-number
                     v-model="row.weight"
@@ -409,20 +409,20 @@
                 </template>
               </el-table-column>
 
-              <el-table-column label="长 × 宽 × 高 (mm)" width="185">
+              <el-table-column :label="t('长 × 宽 × 高 (mm)')" width="185">
                 <template #default="{ row }">
                   <div style="display: flex; gap: 3px">
-                    <el-input-number v-model="row.length" :min="0" :controls="false" placeholder="长" />
-                    <el-input-number v-model="row.width" :min="0" :controls="false" placeholder="宽" />
-                    <el-input-number v-model="row.height" :min="0" :controls="false" placeholder="高" />
+                    <el-input-number v-model="row.length" :min="0" :controls="false" :placeholder="t('长')" />
+                    <el-input-number v-model="row.width" :min="0" :controls="false" :placeholder="t('宽')" />
+                    <el-input-number v-model="row.height" :min="0" :controls="false" :placeholder="t('高')" />
                   </div>
                 </template>
               </el-table-column>
 
-              <el-table-column label="操作" width="96" fixed="right" align="center">
+              <el-table-column :label="t('操作')" width="96" fixed="right" align="center">
                 <template #default="{ $index }">
-                  <el-button link type="primary" @click="duplicateSkuRow($index)">复制</el-button>
-                  <el-button link type="danger" :disabled="form.skus.length <= 1" @click="removeSkuRow($index)">删除</el-button>
+                  <el-button link type="primary" @click="duplicateSkuRow($index)">{{ t('复制') }}</el-button>
+                  <el-button link type="danger" :disabled="form.skus.length <= 1" @click="removeSkuRow($index)">{{ t('删除') }}</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -433,59 +433,59 @@
         <el-tab-pane name="more">
           <template #label>
             <span class="tab-label">
-              更多设置
+              {{ t('更多设置') }}
               <span v-if="sectionMissing.more" class="tab-badge is-err">{{ sectionMissing.more }}</span>
             </span>
           </template>
 
           <div class="editor-section-card">
             <el-form label-width="115px" style="max-width: 900px">
-              <el-form-item label="VAT 增值税">
+              <el-form-item :label="t('VAT 增值税')">
                 <el-radio-group v-model="form.vatRate">
-                  <el-radio value="">豁免 (0%)</el-radio>
+                  <el-radio value="">{{ t('豁免 (0%)') }}</el-radio>
                   <el-radio value="10">10%</el-radio>
                   <el-radio value="20">20%</el-radio>
                 </el-radio-group>
               </el-form-item>
 
-              <el-form-item label="包裹重量尺寸">
+              <el-form-item :label="t('包裹重量尺寸')">
                 <el-radio-group v-model="form.packageMode">
-                  <el-radio value="sku">按 SKU 分别填写（推荐）</el-radio>
-                  <el-radio value="spu">按 SPU 统一填写</el-radio>
+                  <el-radio value="sku">{{ t('按 SKU 分别填写（推荐）') }}</el-radio>
+                  <el-radio value="spu">{{ t('按 SPU 统一填写') }}</el-radio>
                 </el-radio-group>
               </el-form-item>
 
-              <el-form-item v-if="form.packageMode === 'spu'" label="统一重量尺寸">
+              <el-form-item v-if="form.packageMode === 'spu'" :label="t('统一重量尺寸')">
                 <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%">
-                  <el-input-number v-model="form.weight" :min="0" placeholder="重量(g)" />
-                  <el-input-number v-model="form.length" :min="0" placeholder="长(mm)" />
-                  <el-input-number v-model="form.width" :min="0" placeholder="宽(mm)" />
-                  <el-input-number v-model="form.height" :min="0" placeholder="高(mm)" />
+                  <el-input-number v-model="form.weight" :min="0" :placeholder="t('重量(g)')" />
+                  <el-input-number v-model="form.length" :min="0" :placeholder="t('长(mm)')" />
+                  <el-input-number v-model="form.width" :min="0" :placeholder="t('宽(mm)')" />
+                  <el-input-number v-model="form.height" :min="0" :placeholder="t('高(mm)')" />
                 </div>
               </el-form-item>
 
-              <el-form-item label="积分评价">
+              <el-form-item :label="t('积分评价')">
                 <el-switch
                   :model-value="form.pointsForReviews === 'enable'"
-                  active-text="开启留评获分"
-                  inactive-text="关闭"
+                  :active-text="t('开启留评获分')"
+                  :inactive-text="t('关闭')"
                   @change="(v: any) => (form.pointsForReviews = v ? 'enable' : 'disable')"
                 />
               </el-form-item>
 
-              <el-form-item label="货源链接">
+              <el-form-item :label="t('货源链接')">
                 <div style="width: 100%; display: flex; flex-direction: column; gap: 8px">
                   <div v-for="(link, idx) in form.sourceLinks" :key="idx" style="display: flex; gap: 8px">
-                    <el-input v-model="link.remark" placeholder="备注（如 1688 主供）" style="width: 170px" />
+                    <el-input v-model="link.remark" :placeholder="t('备注（如 1688 主供）')" style="width: 170px" />
                     <el-input v-model="link.url" placeholder="https://..." style="flex: 1" />
-                    <el-button v-if="link.url" @click="openUrl(link.url)">打开</el-button>
+                    <el-button v-if="link.url" @click="openUrl(link.url)">{{ t('打开') }}</el-button>
                     <el-button type="danger" plain :disabled="form.sourceLinks.length <= 1" @click="form.sourceLinks.splice(idx, 1)">
-                      删除
+                      {{ t('删除') }}
                     </el-button>
                   </div>
                   <div>
                     <el-button size="small" :icon="Plus" @click="form.sourceLinks.push({ remark: '', url: '' })">
-                      新增货源链接
+                      {{ t('新增货源链接') }}
                     </el-button>
                   </div>
                 </div>
@@ -500,32 +500,32 @@
     <CategoryDrawer v-model="categoryDrawerVisible" @select="onCategoryPicked" />
 
     <!-- SKU Image Manager Drawer -->
-    <el-drawer v-model="imageDrawerVisible" :title="`SKU #${activeSkuIndex + 1} 图片管理`" size="560px">
+    <el-drawer v-model="imageDrawerVisible" :title="t('SKU #{value} 图片管理', { value: activeSkuIndex + 1 })" size="560px">
       <div v-if="activeSkuRow" class="img-drawer-wrap">
         <div class="img-drawer-head">
-          <strong>当前 SKU 图片 ({{ activeSkuRow.images.length }} / 30)</strong>
+          <strong>{{ t('当前 SKU 图片 ({count} / 30)', { count: activeSkuRow.images.length }) }}</strong>
           <label class="el-button el-button--primary el-button--small" style="cursor: pointer">
-            本地上传图片
+            {{ t('本地上传图片') }}
             <input type="file" accept="image/*" multiple style="display: none" @change="handleUploadSkuImages" />
           </label>
         </div>
 
-        <el-empty v-if="!activeSkuRow.images.length" description="暂无图片，请从下方采集图选取或上传" :image-size="56" />
+        <el-empty v-if="!activeSkuRow.images.length" :description="t('暂无图片，请从下方采集图选取或上传')" :image-size="56" />
         <div v-else class="img-grid">
           <div v-for="(url, idx) in activeSkuRow.images" :key="`${url}_${idx}`" class="img-card">
             <img :src="imagePreviewUrl(url)" alt="" referrerpolicy="no-referrer" />
-            <span v-if="idx === 0" class="img-main-tag">封面</span>
+            <span v-if="idx === 0" class="img-main-tag">{{ t('封面') }}</span>
             <div class="img-card-ops">
-              <el-button v-if="idx > 0" link size="small" type="primary" @click="setMainImage(idx)">设封面</el-button>
-              <el-button link size="small" type="danger" @click="activeSkuRow.images.splice(idx, 1)">删</el-button>
+              <el-button v-if="idx > 0" link size="small" type="primary" @click="setMainImage(idx)">{{ t('设封面') }}</el-button>
+              <el-button link size="small" type="danger" @click="activeSkuRow.images.splice(idx, 1)">{{ t('删') }}</el-button>
             </div>
           </div>
         </div>
 
         <el-divider />
         <div class="img-drawer-head">
-          <strong>商品采集素材图（点击加入该 SKU）</strong>
-          <span style="font-size: 12px; color: var(--erp-text-muted)">共 {{ allProductImages.length }} 张</span>
+          <strong>{{ t('商品采集素材图（点击加入该 SKU）') }}</strong>
+          <span style="font-size: 12px; color: var(--erp-text-muted)">{{ t('共 {count} 张', { count: allProductImages.length }) }}</span>
         </div>
         <div class="img-grid">
           <div
@@ -536,18 +536,18 @@
             @click="togglePoolImage(url)"
           >
             <img :src="imagePreviewUrl(url)" alt="" referrerpolicy="no-referrer" />
-            <span v-if="activeSkuRow.images.includes(url)" class="img-main-tag is-picked-tag">已选</span>
+            <span v-if="activeSkuRow.images.includes(url)" class="img-main-tag is-picked-tag">{{ t('已选') }}</span>
           </div>
         </div>
       </div>
     </el-drawer>
 
     <!-- Embedded Ozon Rich Content Editor Drawer -->
-    <el-drawer v-model="richDrawerVisible" destroy-on-close title="Ozon 图文富内容可视化编辑器" size="86%">
+    <el-drawer v-model="richDrawerVisible" destroy-on-close :title="t('Ozon 图文富内容可视化编辑器')" size="86%">
       <div style="display: flex; flex-direction: column; height: 100%; gap: 10px">
         <div style="display: flex; justify-content: flex-end; gap: 8px">
-          <el-button @click="richDrawerVisible = false">取消</el-button>
-          <el-button type="primary" @click="saveFromRichIframe">应用富内容到商品</el-button>
+          <el-button @click="richDrawerVisible = false">{{ t('取消') }}</el-button>
+          <el-button type="primary" @click="saveFromRichIframe">{{ t('应用富内容到商品') }}</el-button>
         </div>
         <iframe
           ref="richFrameRef"
@@ -557,6 +557,9 @@
       </div>
     </el-drawer>
 
+    <AiDraftDialog v-if="aiField" v-model="aiLanguage" :field="aiField" :title="form.title"
+      :description="form.description" @apply="applyAiField" @close="aiField = undefined" />
+
     <!-- Publish Store Selector Dialog -->
     <PublishCheck v-if="session.can('publish.submit')" v-model="publishDialogVisible" :ids="[productId]"
       @submitted="afterPublish" />
@@ -564,9 +567,11 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import AiDraftDialog from '@/components/AiDraftDialog.vue'
 import { ArrowLeft, Plus } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 import { imagePreviewUrl } from '@/api/client'
@@ -602,6 +607,7 @@ const isDirty = ref(false)
 
 const categoryDrawerVisible = ref(false)
 const categoryLabel = ref('')
+const categorySelection = ref<{ source: 'manual' | 'ai'; category: string }>()
 const categoryAttrs = ref<any[]>([])
 const attrValues = reactive<Record<number, any>>({})
 const attrOptions = reactive<Record<number, Array<{ value_id: number; value: string }>>>({})
@@ -624,7 +630,8 @@ const activeSkuIndex = ref(0)
 const richDrawerVisible = ref(false)
 const richFrameRef = ref<HTMLIFrameElement | null>(null)
 const publishDialogVisible = ref(false)
-const aiLoading = reactive({ title: false, description: false })
+const aiField = ref<'title' | 'description'>()
+const aiLanguage = ref('ru')
 
 const form = reactive({
   title: '',
@@ -703,40 +710,40 @@ const preflightIssues = computed<PreflightIssue[]>(() => {
     list.push({
       id: 'cat',
       tab: 'basic',
-      label: '未选类目',
+      label: t('未选类目'),
       target: 'category',
       action: () => (categoryDrawerVisible.value = true),
     })
   }
   if (!form.title.trim()) {
-    list.push({ id: 'title', tab: 'basic', label: '未填标题', target: 'title' })
+    list.push({ id: 'title', tab: 'basic', label: t('未填标题'), target: 'title' })
   }
   if (form.descriptionCategoryId && !attrLoading.value && missingRequiredAttrs.value.length > 0) {
     list.push({
       id: 'attrs',
       tab: 'attributes',
-      label: `缺 ${missingRequiredAttrs.value.length} 项必填属性`,
+      label: t('缺 {count} 项必填属性', { count: missingRequiredAttrs.value.length }),
       target: `attr-${missingRequiredAttrs.value[0].id}`,
       action: () => (attrFilterMode.value = 'missing'),
     })
   }
   const noPrice = form.skus.filter((s) => !(Number(s.price) > 0)).length
   if (noPrice > 0) {
-    list.push({ id: 'sku-price', tab: 'skus', label: `${noPrice} 个 SKU 未填售价`, target: 'skus' })
+    list.push({ id: 'sku-price', tab: 'skus', label: t('{noPrice} 个 SKU 未填售价', { noPrice }), target: 'skus' })
   }
   if (form.packageMode === 'spu') {
     if (!(Number(form.weight) > 0)) {
-      list.push({ id: 'spu-weight', tab: 'more', label: '未填包裹重量', target: 'spu-weight' })
+      list.push({ id: 'spu-weight', tab: 'more', label: t('未填包裹重量'), target: 'spu-weight' })
     }
   } else {
     const noWeight = form.skus.filter((s) => !(Number(s.weight) > 0)).length
     if (noWeight > 0) {
-      list.push({ id: 'sku-weight', tab: 'skus', label: `${noWeight} 个 SKU 未填重量`, target: 'skus' })
+      list.push({ id: 'sku-weight', tab: 'skus', label: t('{noWeight} 个 SKU 未填重量', { noWeight }), target: 'skus' })
     }
   }
   const noImg = form.skus.filter((s) => !skuCover(s)).length
   if (noImg > 0) {
-    list.push({ id: 'sku-img', tab: 'skus', label: `${noImg} 个 SKU 无图片`, target: 'skus' })
+    list.push({ id: 'sku-img', tab: 'skus', label: t('{noImg} 个 SKU 无图片', { noImg }), target: 'skus' })
   }
   return list
 })
@@ -793,11 +800,12 @@ async function loadProduct() {
     const res = await erpApi.getProduct(productId)
     if (disposed) return
     if (res.code !== 200 || !res.data) {
-      ElMessage.error(res.msg || '无法读取商品信息')
+      ElMessage.error(res.msg || t('无法读取商品信息'))
       return
     }
     const p = res.data
     rawProduct.value = p
+    categorySelection.value = undefined
     form.title = p.title || ''
     form.description = p.description || ''
     form.richContent = typeof p.richContent === 'string' ? p.richContent : (p.richContent ? JSON.stringify(p.richContent, null, 2) : '')
@@ -852,7 +860,7 @@ async function loadProduct() {
 
     // Sync tab title to real product title
     const shortTitle = (form.title || '未命名商品').slice(0, 14)
-    appStore.updateTabMeta(editorPath, { title: `编辑 · ${shortTitle}`, dirty: false })
+    appStore.updateTabMeta(editorPath, { title: shortTitle, dirty: false })
 
     // Load category attributes if category selected
     if (form.descriptionCategoryId && form.typeId) {
@@ -941,7 +949,13 @@ async function searchAttrOptions(attr: any, q: string, selectedIds: number[] = [
   }
 }
 
-function onCategoryPicked(cat: { description_category_id: number; type_id: number; label: string; typeName: string }) {
+function onCategoryPicked(cat: {
+  description_category_id: number; type_id: number; label: string; typeName: string; aiSourceCategory?: string
+}) {
+  categorySelection.value = {
+    source: cat.aiSourceCategory ? 'ai' : 'manual',
+    category: cat.aiSourceCategory || rawProduct.value?.categoryMatch?.sourceCategory || rawProduct.value?.category || '',
+  }
   form.descriptionCategoryId = cat.description_category_id
   form.typeId = cat.type_id
   form.typeName = cat.typeName
@@ -950,19 +964,37 @@ function onCategoryPicked(cat: { description_category_id: number; type_id: numbe
 }
 
 async function runAiCategoryMatch() {
+  if (aiMatchingCat.value) return
+  const product = rawProduct.value
+  let category = String(categorySelection.value?.category || product?.categoryMatch?.sourceCategory || product?.category || '').trim()
+  if (!category) {
+    const answer = await ElMessageBox.prompt(t('请输入货源类目，例如家居 > 收纳盒'), t('AI 智能匹配'), {
+      inputPattern: /\S/, inputErrorMessage: t('请输入货源类目'),
+    }).catch(() => null)
+    if (!answer) return
+    category = answer.value.trim()
+  }
   aiMatchingCat.value = true
   try {
-    const res = await erpApi.aiMatchCategory(categoryLabel.value, form.title, form.description)
-    if (res.code === 200 && res.data?.description_category_id && res.data?.type_id) {
+    const res = await erpApi.aiMatchCategory(category, form.description)
+    if (disposed || !active.value) return
+    const match = res.data
+    if (res.code !== 200 || !match?.matched || !match.description_category_id || !match.type_id) {
+      ElMessage.warning(t(match?.reason) || res.msg || t('未能自动匹配，请手动选择类目'))
+      return
+    }
+    const label = match.label || match.category_name || match.type_name
+    const confirmed = await ElMessageBox.confirm(
+      [label, match.reason].filter(Boolean).join('\n'), t('确认使用推荐类目'), { confirmButtonText: t('应用到草稿') }
+    ).catch(() => false)
+    if (confirmed && !disposed && active.value) {
       onCategoryPicked({
-        description_category_id: Number(res.data.description_category_id),
-        type_id: Number(res.data.type_id),
-        label: res.data.label || res.data.category_name || '',
-        typeName: res.data.type_name || '',
+        description_category_id: Number(match.description_category_id),
+        type_id: Number(match.type_id),
+        label,
+        typeName: match.type_name || '',
+        aiSourceCategory: category,
       })
-      ElMessage.success('AI 类目匹配成功')
-    } else {
-      ElMessage.warning(res.msg || '未能自动匹配，请手动选择类目')
     }
   } finally {
     aiMatchingCat.value = false
@@ -974,21 +1006,9 @@ function capitalizeTitle() {
   form.title = form.title.replace(/\b([a-z])/g, (c) => c.toUpperCase())
 }
 
-async function runAiField(type: 'title' | 'description') {
-  aiLoading[type] = true
-  try {
-    const text = type === 'title' ? form.title : form.description || form.title
-    const res = await erpApi.aiGenerate({ type, text })
-    if (res.code === 200 && res.data?.result) {
-      if (type === 'title') form.title = res.data.result.slice(0, 200)
-      else form.description = res.data.result
-      ElMessage.success('AI 已生成内容（未自动保存，请核对后保存）')
-    } else {
-      ElMessage.error(res.msg || 'AI 生成失败')
-    }
-  } finally {
-    aiLoading[type] = false
-  }
+function applyAiField(field: 'title' | 'description', text: string) {
+  form[field] = text
+  ElMessage.success(t('AI 已生成内容（未自动保存，请核对后保存）'))
 }
 
 function onSkuPriceChange(row: any) {
@@ -1047,7 +1067,7 @@ function applyBatchFill() {
     if (batchFill.width != null) row.width = batchFill.width
     if (batchFill.height != null) row.height = batchFill.height
   }
-  ElMessage.success(`已批量更新 ${form.skus.length} 个 SKU`)
+  ElMessage.success(t('已批量更新 {count} 个 SKU', { count: form.skus.length }))
 }
 
 function openSkuImageDrawer(index: number) {
@@ -1082,7 +1102,7 @@ async function handleUploadSkuImages(e: Event) {
       row.images.push(res.data.url)
       if (!form.images.includes(res.data.url)) form.images.push(res.data.url)
     } else {
-      ElMessage.error(res.msg || `上传 ${file.name} 失败`)
+      ElMessage.error(res.msg || t('上传 {name} 失败', { name: file.name }))
     }
   }
 }
@@ -1092,7 +1112,7 @@ function formatRichJson() {
   try {
     form.richContent = JSON.stringify(JSON.parse(form.richContent), null, 2)
   } catch {
-    ElMessage.warning('Rich-Content JSON 格式有误，无法格式化')
+    ElMessage.warning(t('Rich-Content JSON 格式有误，无法格式化'))
   }
 }
 
@@ -1107,7 +1127,7 @@ function onRichMessage(ev: MessageEvent) {
   } else if (ev.data?.type === 'JSON_RESULT') {
     form.richContent = typeof ev.data.json === 'string' ? ev.data.json : JSON.stringify(ev.data.json, null, 2)
     richDrawerVisible.value = false
-    ElMessage.success('已应用图文富内容')
+    ElMessage.success(t('已应用图文富内容'))
   }
 }
 
@@ -1162,6 +1182,11 @@ function buildPayload() {
     typeId: form.typeId || undefined,
     typeName: form.typeName || undefined,
     category: categoryLabel.value || base.category,
+    categoryMatch: categorySelection.value ? {
+      matched: true, label: categoryLabel.value, _source: categorySelection.value.source,
+      sourceCategory: categorySelection.value.category,
+      description_category_id: form.descriptionCategoryId, type_id: form.typeId,
+    } : base.categoryMatch,
     vatRate: form.vatRate,
     packageMode: form.packageMode,
     weight: form.packageMode === 'spu' ? form.weight : (firstSku?.weight || form.weight),
@@ -1186,7 +1211,7 @@ function buildPayload() {
 async function saveDraft(closeAfter: boolean) {
   if (!active.value || route.path !== editorPath || saving.value || loading.value || attrLoading.value) return false
   if (!productId || String(rawProduct.value?.id) !== productId) {
-    ElMessage.error('商品未正确加载，请重新打开编辑页')
+    ElMessage.error(t('商品未正确加载，请重新打开编辑页'))
     return false
   }
   saving.value = true
@@ -1200,17 +1225,17 @@ async function saveDraft(closeAfter: boolean) {
       initialSnapshot.value = submitted
       markDirty()
       const shortTitle = (payload.title || '未命名商品').slice(0, 14)
-      appStore.updateTabMeta(editorPath, { title: `编辑 · ${shortTitle}` })
+      appStore.updateTabMeta(editorPath, { title: shortTitle })
       if (!active.value || route.path !== editorPath) return false
       if (isDirty.value) {
-        ElMessage.warning('保存期间有新修改，请再次保存')
+        ElMessage.warning(t('保存期间有新修改，请再次保存'))
         return false
       }
-      ElMessage.success(closeAfter ? '保存成功' : '草稿已暂存')
+      ElMessage.success(closeAfter ? t('保存成功') : t('草稿已暂存'))
       if (closeAfter) goBack()
       return true
     } else {
-      ElMessage.error(res.msg || '保存失败')
+      ElMessage.error(res.msg || t('保存失败'))
       return false
     }
   } finally {
@@ -1235,7 +1260,7 @@ function goBack() {
 function onKeyDown(e: KeyboardEvent) {
   if (active.value && route.path === editorPath && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
-    if (!e.repeat && !publishDialogVisible.value) saveDraft(false)
+    if (!e.repeat && !aiField.value && !publishDialogVisible.value) saveDraft(false)
   }
 }
 
@@ -1247,6 +1272,7 @@ onActivated(() => {
 })
 
 function detachEditor() {
+  aiField.value = undefined
   active.value = false
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('message', onRichMessage)
@@ -1269,6 +1295,7 @@ onBeforeUnmount(() => {
 
 .editor-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1285,6 +1312,9 @@ onBeforeUnmount(() => {
   gap: 10px;
   min-width: 0;
 }
+
+.editor-header-actions { flex-wrap: wrap; }
+.editor-header-actions .el-button + .el-button { margin-left: 0; }
 
 .editor-title-wrap {
   display: flex;

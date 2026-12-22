@@ -4,15 +4,15 @@
       <div class="erp-status-bar">
         <div class="erp-status-tabs">
           <button type="button" class="erp-status-tab" :class="{ 'is-active': tab === 'categories' }" @click="switchTab('categories')">
-            Ozon 类目库
+            {{ t('Ozon 类目库') }}
           </button>
           <button type="button" class="erp-status-tab" :class="{ 'is-active': tab === 'attributes' }" @click="switchTab('attributes')">
-            类目属性库
+            {{ t('类目属性库') }}
           </button>
         </div>
         <div style="display: flex; gap: 8px">
-          <el-button size="small" @click="triggerSync('category_tree_sync')">同步类目树</el-button>
-          <el-button size="small" type="primary" plain @click="triggerSync('category_attrs_sync')">同步在用属性</el-button>
+          <el-button size="small" @click="triggerSync('category_tree_sync')">{{ t('同步类目树') }}</el-button>
+          <el-button size="small" type="primary" plain @click="triggerSync('category_attrs_sync')">{{ t('同步在用属性') }}</el-button>
         </div>
       </div>
 
@@ -20,20 +20,20 @@
       <template v-if="tab === 'categories'">
         <div class="erp-toolbar">
           <div class="erp-toolbar-left">
-            <el-input v-model="catQuery.keyword" placeholder="搜索中/俄文类目名或 ID" clearable style="width: 240px" @keyup.enter="loadCategories(1)" />
-            <el-select v-model="catQuery.level" placeholder="全部层级" clearable style="width: 120px" @change="loadCategories(1)">
-              <el-option label="一级类目" value="1" />
-              <el-option label="二级类目" value="2" />
-              <el-option label="三级类型" value="3" />
+            <el-input v-model="catQuery.keyword" :placeholder="t('搜索中/俄文类目名或 ID')" clearable style="width: 240px" @keyup.enter="loadCategories(1)" />
+            <el-select v-model="catQuery.level" :placeholder="t('全部层级')" clearable style="width: 120px" @change="loadCategories(1)">
+              <el-option :label="t('一级类目')" value="1" />
+              <el-option :label="t('二级类目')" value="2" />
+              <el-option :label="t('三级类型')" value="3" />
             </el-select>
-            <el-button type="primary" plain @click="loadCategories(1)">查询</el-button>
+            <el-button type="primary" plain @click="loadCategories(1)">{{ t('查询') }}</el-button>
           </div>
-          <span style="font-size: 12px; color: var(--erp-text-muted)">共 {{ catTotal }} 条本地类目</span>
+          <span style="font-size: 12px; color: var(--erp-text-muted)">{{ t('共 {catTotal} 条本地类目', { catTotal }) }}</span>
         </div>
 
         <div class="erp-table-wrap" v-loading="loading">
           <el-table :data="catRows" border stripe height="100%">
-            <el-table-column prop="level" label="层级" width="75" align="center">
+            <el-table-column prop="level" :label="t('层级')" width="75" align="center">
               <template #default="{ row }"><el-tag size="small" effect="plain">L{{ row.level }}</el-tag></template>
             </el-table-column>
             <el-table-column prop="description_category_id" label="Category ID" width="130">
@@ -42,8 +42,8 @@
             <el-table-column prop="type_id" label="Type ID" width="110">
               <template #default="{ row }"><span class="mono">{{ row.type_id || '—' }}</span></template>
             </el-table-column>
-            <el-table-column prop="category_name_zh" label="中文名称" min-width="180" />
-            <el-table-column prop="category_name_ru" label="俄文名称" min-width="200" />
+            <el-table-column prop="category_name_zh" :label="t('中文名称')" min-width="180" />
+            <el-table-column prop="category_name_ru" :label="t('俄文名称')" min-width="200" />
           </el-table>
         </div>
 
@@ -66,35 +66,35 @@
       <template v-else>
         <div class="erp-toolbar">
           <div class="erp-toolbar-left">
-            <el-select v-model="attrQuery.typeId" placeholder="按类目筛选" clearable filterable style="width: 220px" @change="loadAttributes(1)">
+            <el-select v-model="attrQuery.typeId" :placeholder="t('按类目筛选')" clearable filterable style="width: 220px" @change="loadAttributes(1)">
               <el-option v-for="t in typeIds" :key="t.type_id" :label="`${t.category_name} (${t.attr_count})`" :value="String(t.type_id)" />
             </el-select>
-            <el-input v-model="attrQuery.keyword" placeholder="搜索属性名 / ID" clearable style="width: 210px" @keyup.enter="loadAttributes(1)" />
-            <el-checkbox v-model="attrQuery.requiredOnly" @change="loadAttributes(1)">仅必填</el-checkbox>
-            <el-checkbox v-model="attrQuery.dictionaryOnly" @change="loadAttributes(1)">仅字典</el-checkbox>
-            <el-button type="primary" plain @click="loadAttributes(1)">查询</el-button>
+            <el-input v-model="attrQuery.keyword" :placeholder="t('搜索属性名 / ID')" clearable style="width: 210px" @keyup.enter="loadAttributes(1)" />
+            <el-checkbox v-model="attrQuery.requiredOnly" @change="loadAttributes(1)">{{ t('仅必填') }}</el-checkbox>
+            <el-checkbox v-model="attrQuery.dictionaryOnly" @change="loadAttributes(1)">{{ t('仅字典') }}</el-checkbox>
+            <el-button type="primary" plain @click="loadAttributes(1)">{{ t('查询') }}</el-button>
           </div>
-          <span style="font-size: 12px; color: var(--erp-text-muted)">共 {{ attrTotal }} 条属性定义</span>
+          <span style="font-size: 12px; color: var(--erp-text-muted)">{{ t('共 {attrTotal} 条属性定义', { attrTotal }) }}</span>
         </div>
 
         <div class="erp-table-wrap" v-loading="loading">
           <el-table :data="attrRows" border stripe height="100%">
-            <el-table-column prop="attribute_id" label="属性 ID" width="95">
+            <el-table-column prop="attribute_id" :label="t('属性 ID')" width="95">
               <template #default="{ row }"><span class="mono">{{ row.attribute_id }}</span></template>
             </el-table-column>
-            <el-table-column prop="name" label="属性名称" min-width="220" />
-            <el-table-column prop="category_name" label="所属类目" min-width="170" />
-            <el-table-column prop="attr_type" label="类型" width="95" align="center" />
-            <el-table-column label="必填" width="75" align="center">
+            <el-table-column prop="name" :label="t('属性名称')" min-width="220" />
+            <el-table-column prop="category_name" :label="t('所属类目')" min-width="170" />
+            <el-table-column prop="attr_type" :label="t('类型')" width="95" align="center" />
+            <el-table-column :label="t('必填')" width="75" align="center">
               <template #default="{ row }">
-                <el-tag v-if="row.is_required" type="danger" size="small">必填</el-tag>
-                <span v-else style="color: var(--erp-text-muted)">选填</span>
+                <el-tag v-if="row.is_required" type="danger" size="small">{{ t('必填') }}</el-tag>
+                <span v-else style="color: var(--erp-text-muted)">{{ t('选填') }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="字典值" width="120" align="center">
+            <el-table-column :label="t('字典值')" width="120" align="center">
               <template #default="{ row }">
                 <el-button v-if="row.dictionary_id" link type="primary" @click="openDictDrawer(row)">
-                  查看字典 ({{ row.dictionary_id }})
+                  {{ t('查看字典 ({dictionary_id})', { dictionary_id: row.dictionary_id }) }}
                 </el-button>
                 <span v-else style="color: var(--erp-text-muted)">—</span>
               </template>
@@ -119,23 +119,24 @@
     </div>
 
     <!-- Dictionary Values Drawer -->
-    <el-drawer v-model="dictVisible" :title="`字典可选值 · ${activeAttr?.name || ''}`" size="520px">
+    <el-drawer v-model="dictVisible" :title="t('字典可选值 · {name}', { name: activeAttr?.name || '' })" size="520px">
       <div style="display: flex; gap: 8px; margin-bottom: 10px">
-        <el-input v-model="dictKeyword" placeholder="搜索字典值..." clearable @keyup.enter="loadDictValues(1)" />
-        <el-button type="primary" plain @click="loadDictValues(1)">搜索</el-button>
+        <el-input v-model="dictKeyword" :placeholder="t('搜索字典值...')" clearable @keyup.enter="loadDictValues(1)" />
+        <el-button type="primary" plain @click="loadDictValues(1)">{{ t('搜索') }}</el-button>
       </div>
       <el-table :data="dictRows" border size="small" v-loading="dictLoading" height="calc(100vh - 180px)">
         <el-table-column prop="value_id" label="Value ID" width="110">
           <template #default="{ row }"><span class="mono">{{ row.value_id }}</span></template>
         </el-table-column>
-        <el-table-column prop="value_zh" label="中文" />
-        <el-table-column prop="value_ru" label="俄文" />
+        <el-table-column prop="value_zh" :label="t('中文')" />
+        <el-table-column prop="value_ru" :label="t('俄文')" />
       </el-table>
     </el-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { erpApi } from '@/api/erp'
@@ -222,8 +223,8 @@ async function loadDictValues(page = 1) {
 
 async function triggerSync(jobId: string) {
   const res = await erpApi.runJobNow(jobId, jobId === 'category_attrs_sync' ? { onlyUsed: true } : {})
-  if (res.code === 200) ElMessage.success('后台同步已提交，可在「定时任务」查看进度')
-  else ElMessage.error(res.msg || '提交失败')
+  if (res.code === 200) ElMessage.success(t('后台同步已提交，可在「定时任务」查看进度'))
+  else ElMessage.error(res.msg || t('提交失败'))
 }
 
 onMounted(async () => {

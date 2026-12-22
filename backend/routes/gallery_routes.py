@@ -4,17 +4,16 @@ import hashlib
 import json
 import os
 import re
-import urllib.error
-import urllib.request
 import uuid
 from datetime import datetime
 from urllib.parse import parse_qs, urlsplit
 
+import requests
 from flask import Blueprint, request, send_from_directory
 
 from config import DATA_DIR, Config
 from db import execute, query
-from services.ai_config_service import get_ai_config
+from services.ai_config_service import get_ai_config, provider_http_error
 from utils.response import success_response, error_response, handle_errors
 from utils import net_guard
 
@@ -454,48 +453,80 @@ def gallery_file(filename):
     return send_from_directory(GALLERY_DIR, os.path.basename(filename))
 
 
+def _image_format(data):
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'png'
+    if data.startswith(b'\xff\xd8\xff'):
+        return 'jpeg'
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return 'webp'
+    raise ValueError('仅支持 PNG、JPEG 或 WebP 图片')
+
+
 @gallery_bp.route('/ai/images/generate', methods=['POST'])
 @handle_errors
 def generate_ai_images():
     body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        return error_response('AI 请求参数格式不正确', 400)
     prompt = str(body.get('prompt') or '').strip()
     if not prompt:
         return error_response('请输入图片描述', 400)
-    count = min(max(int(body.get('count') or 1), 1), 4)
-    size = body.get('size') if body.get('size') in ('1024x1024', '1536x1024', '1024x1536') else '1024x1024'
+    count = body.get('count', 1)
+    if type(count) is not int or not 1 <= count <= 4:
+        return error_response('每次可生成 1 至 4 张图片', 400)
+    size = body.get('size') or '1024x1024'
+    if size not in ('1024x1024', '1536x1024', '1024x1536'):
+        return error_response('不支持的图片尺寸', 400)
     config = get_ai_config()
     if not config.get('api_key') or not config.get('base_url'):
         return error_response('请先在模型管理配置支持图片生成的 API', 400)
-    model = str(body.get('model') or 'gpt-image-1').strip()
+    model = str(body.get('model') or '').strip() or 'gpt-image-1'
     payload = {'model': model, 'prompt': prompt, 'n': count, 'size': size}
-    req = urllib.request.Request(
-        config['base_url'].rstrip('/') + '/images/generations',
-        data=json.dumps(payload).encode('utf-8'),
-        headers={'Content-Type': 'application/json', 'Authorization': f"Bearer {config['api_key']}"},
-    )
+    reference = str(body.get('referenceUrl') or '').strip()
+    if reference:
+        try:
+            data, _ = net_guard.open_url(reference, timeout=20, max_bytes=Config.MAX_IMAGE_SIZE)
+            ext = _image_format(data)
+        except (ValueError, OSError):
+            return error_response('参考图读取失败，请使用可公开访问的 PNG、JPEG 或 WebP 图片', 400)
+        endpoint = '/images/edits'
+        options = {'data': payload, 'files': {'image': (f'reference.{ext}', data, f'image/{ext}')}}
+    else:
+        endpoint = '/images/generations'
+        options = {'json': payload}
     try:
-        with urllib.request.urlopen(req, timeout=180) as response:
-            result = json.loads(response.read().decode('utf-8'))
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode('utf-8', errors='replace')[:500]
-        return error_response(f'图片模型调用失败 HTTP {exc.code}: {detail}', 502)
-    except urllib.error.URLError as exc:
-        return error_response(f'图片模型连接失败: {exc.reason}', 502)
+        response = requests.post(
+            config['base_url'].rstrip('/') + endpoint, **options, timeout=(10, 180),
+            headers={'Authorization': f"Bearer {config['api_key']}"}, allow_redirects=False,
+        )
+        if not 200 <= response.status_code < 300:
+            return error_response(provider_http_error(response.status_code), 502)
+        result = response.json()
+    except ValueError:
+        return error_response('AI 服务返回了无法解析的响应', 502)
+    except requests.RequestException:
+        return error_response('AI 服务连接失败或超时，请稍后重试', 502)
 
     assets = []
-    for index, item in enumerate(result.get('data') or []):
+    items = result.get('data') if isinstance(result, dict) else None
+    for index, item in enumerate(items[:count] if isinstance(items, list) else []):
+        if not isinstance(item, dict):
+            continue
         try:
             if item.get('b64_json'):
-                image_data = base64.b64decode(item['b64_json'])
+                image_data = base64.b64decode(item['b64_json'], validate=True)
             elif item.get('url'):
                 image_data, _ = net_guard.open_url(
-                    item['url'], timeout=60, max_bytes=Config.MAX_IMAGE_SIZE
+                    item['url'], timeout=15, max_bytes=Config.MAX_IMAGE_SIZE
                 )
             else:
                 continue
-            assets.append(_save_bytes(image_data, f'ai-{index + 1}.png', 'ai', prompt, ['AI生成']))
-        except Exception as exc:
-            print(f'[AI图片] 保存第 {index + 1} 张失败: {exc}')
+            ext = _image_format(image_data)
+            assets.append(_save_bytes(image_data, f'ai-{index + 1}.{ext}', 'ai', prompt, ['AI生成']))
+        except (ValueError, OSError, TypeError):
+            # Keep successful images and report the saved count to the user.
+            continue
     if not assets:
         return error_response('模型未返回可保存的图片', 502)
     return success_response(data={'assets': assets, 'model': model}, msg=f'已生成并保存 {len(assets)} 张图片')

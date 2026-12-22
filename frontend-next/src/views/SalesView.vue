@@ -4,66 +4,65 @@
     <div class="erp-card" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px">
       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
         <el-radio-group v-model="preset" size="small" @change="applyPreset">
-          <el-radio-button value="7">近 7 天</el-radio-button>
-          <el-radio-button value="30">近 30 天</el-radio-button>
-          <el-radio-button value="90">近 90 天</el-radio-button>
+          <el-radio-button value="7">{{ t('近 7 天') }}</el-radio-button>
+          <el-radio-button value="30">{{ t('近 30 天') }}</el-radio-button>
+          <el-radio-button value="90">{{ t('近 90 天') }}</el-radio-button>
         </el-radio-group>
         <el-date-picker
           v-model="dateRange"
           type="daterange"
           value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
+          :range-separator="t('至')"
+          :start-placeholder="t('开始日期')"
+          :end-placeholder="t('结束日期')"
           style="width: 240px"
           @change="loadStats"
         />
-        <el-button type="primary" plain @click="loadStats">查询本地快照</el-button>
+        <el-button type="primary" plain @click="loadStats">{{ t('查询本地快照') }}</el-button>
       </div>
       <div style="display: flex; align-items: center; gap: 8px">
         <el-button v-if="session.can('sales.sync')" type="primary" :loading="syncing" :icon="Refresh" @click="syncSales">
-          从 Ozon 同步销量
+          {{ t('从 Ozon 同步销量') }}
         </el-button>
       </div>
     </div>
 
     <div v-if="appStore.activeStoreId" class="sales-kpi-grid" v-loading="loading">
-      <div class="erp-card"><div class="kpi-lbl">区间下单件数</div><div class="kpi-val mono">{{ summary.orderedUnits ?? '—' }}</div></div>
-      <div class="erp-card"><div class="kpi-lbl">销售额 (RUB)</div><div class="kpi-val mono">{{ summary.revenue?.toLocaleString() ?? '—' }}</div></div>
-      <div class="erp-card"><div class="kpi-lbl">估算销售额 (CNY)</div><div class="kpi-val mono">{{ asCny(summary) }}</div></div>
-      <div class="erp-card"><div class="kpi-lbl">已同步天数 / 区间天数</div><div class="kpi-val mono">{{ coverage.savedDays ?? 0 }} / {{ coverage.totalDays ?? '—' }}</div></div>
+      <div class="erp-card"><div class="kpi-lbl">{{ t('区间下单件数') }}</div><div class="kpi-val mono">{{ summary.orderedUnits ?? '—' }}</div></div>
+      <div class="erp-card"><div class="kpi-lbl">{{ t('销售额 (RUB)') }}</div><div class="kpi-val mono">{{ summary.revenue?.toLocaleString(locale) ?? '—' }}</div></div>
+      <div class="erp-card"><div class="kpi-lbl">{{ t('估算销售额 (CNY)') }}</div><div class="kpi-val mono">{{ asCny(summary) }}</div></div>
+      <div class="erp-card"><div class="kpi-lbl">{{ t('已同步天数 / 区间天数') }}</div><div class="kpi-val mono">{{ coverage.savedDays ?? 0 }} / {{ coverage.totalDays ?? '—' }}</div></div>
     </div>
 
     <div class="erp-card erp-card--table">
       <div class="erp-toolbar">
-        <strong>{{ appStore.activeStoreId ? '每日销售明细' : '各店铺销售概览' }}</strong>
-        <span style="font-size: 12px; color: var(--erp-text-muted)">
-          店铺 {{ appStore.activeStore?.alias || '全部店铺' }} · 仅读取本地已同步快照
+        <strong>{{ appStore.activeStoreId ? t('每日销售明细') : t('各店铺销售概览') }}</strong>
+        <span style="font-size: 12px; color: var(--erp-text-muted)"> {{ t('店铺') }} {{ appStore.activeStore?.alias || t('全部店铺') }} {{ t('· 仅读取本地已同步快照') }}
         </span>
       </div>
       <div class="erp-table-wrap" v-loading="loading">
         <el-table :data="dailyRows" border stripe height="100%">
-          <el-table-column v-if="!appStore.activeStoreId" prop="storeName" label="店铺" min-width="180" />
-          <el-table-column v-else prop="date" label="日期" width="130">
+          <el-table-column v-if="!appStore.activeStoreId" prop="storeName" :label="t('店铺')" min-width="180" />
+          <el-table-column v-else prop="date" :label="t('日期')" width="130">
             <template #default="{ row }"><span class="mono">{{ row.date }}</span></template>
           </el-table-column>
-          <el-table-column prop="orderedUnits" label="下单件数" width="110" align="right">
+          <el-table-column prop="orderedUnits" :label="t('下单件数')" width="110" align="right">
             <template #default="{ row }"><span class="mono">{{ row.orderedUnits ?? '—' }}</span></template>
           </el-table-column>
-          <el-table-column label="销售额 (RUB)" width="140" align="right">
-            <template #default="{ row }"><span class="mono">{{ row.revenue?.toLocaleString() ?? '—' }}</span></template>
+          <el-table-column :label="t('销售额 (RUB)')" width="140" align="right">
+            <template #default="{ row }"><span class="mono">{{ row.revenue?.toLocaleString(locale) ?? '—' }}</span></template>
           </el-table-column>
-          <el-table-column label="折合 CNY" width="140" align="right">
+          <el-table-column :label="t('折合 CNY')" width="140" align="right">
             <template #default="{ row }">
               <span class="mono">{{ asCny(row) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="数据状态" min-width="140">
+          <el-table-column :label="t('数据状态')" min-width="140">
             <template #default="{ row }">
               <el-tag v-if="row.coverage" :type="row.coverage.complete ? 'success' : 'warning'" size="small">
-                已同步 {{ row.coverage.savedDays }} / {{ row.coverage.totalDays }} 天
+                {{ t('已同步 {savedDays} / {totalDays} 天', { savedDays: row.coverage.savedDays, totalDays: row.coverage.totalDays }) }}
               </el-tag>
-              <el-tag v-else :type="row.saved ? 'success' : 'warning'" size="small">{{ row.saved ? '已同步' : '未同步' }}</el-tag>
+              <el-tag v-else :type="row.saved ? 'success' : 'warning'" size="small">{{ row.saved ? t('已同步') : t('未同步') }}</el-tag>
             </template>
           </el-table-column>
         </el-table>
@@ -73,6 +72,7 @@
 </template>
 
 <script setup lang="ts">
+import { locale, t } from '@/i18n'
 import { onActivated, onDeactivated, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
@@ -110,7 +110,7 @@ function applyPreset() {
 const coverage = ref<{ savedDays?: number; totalDays?: number }>({})
 function asCny(row: any) {
   if (row.revenue == null || !row.exchangeRateCnyToRub) return '—'
-  return '¥' + (row.revenue / row.exchangeRateCnyToRub).toLocaleString(undefined, { maximumFractionDigits: 2 })
+  return '¥' + (row.revenue / row.exchangeRateCnyToRub).toLocaleString(locale.value, { maximumFractionDigits: 2 })
 }
 
 let active = false
@@ -129,7 +129,7 @@ async function loadStats() {
     const res = await erpApi.getSalesStats({ dateFrom, dateTo, storeId: store || 'all' })
     if (current !== request || store !== appStore.activeStorePk) return
     if (res.code !== 200 || !res.data) {
-      ElMessage.error(res.msg || '读取销售快照失败')
+      ElMessage.error(res.msg || t('读取销售快照失败'))
       return
     }
     const data = res.data
@@ -151,7 +151,7 @@ async function loadStats() {
 
 async function syncSales() {
   if (!appStore.activeStorePk) {
-    ElMessage.warning('请先在顶部选择一家已授权店铺再同步销量')
+    ElMessage.warning(t('请先在顶部选择一家已授权店铺再同步销量'))
     return
   }
   syncing.value = true
@@ -159,10 +159,10 @@ async function syncSales() {
     const [dateFrom, dateTo] = dateRange.value || rangeDays(30)
     const res = await erpApi.syncSalesStats({ storeId: appStore.activeStorePk, dateFrom, dateTo })
     if (res.code === 200) {
-      ElMessage.success('销量同步完成')
+      ElMessage.success(t('销量同步完成'))
       loadStats()
     } else {
-      ElMessage.error(res.msg || '同步失败')
+      ElMessage.error(res.msg || t('同步失败'))
     }
   } finally {
     syncing.value = false

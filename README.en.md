@@ -1,7 +1,7 @@
 <!-- English edition of the Yun-ERP community guide, maintained by the Yun-ERP project. -->
 # Yun-ERP Community Edition
 
-[简体中文](README.md) · **English**　|　[Download 0.0.2](https://github.com/Jason-24/yun-erp-community/releases/tag/0.0.2) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Apache-2.0](LICENSE)
+[简体中文](README.md) · **English** · [Русский](README.ru.md)　|　[Download 0.0.2](https://github.com/Jason-24/yun-erp-community/releases/tag/0.0.2) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Apache-2.0](LICENSE)
 
 Yun-ERP is an open-source ERP for **Ozon sellers**. It runs on your computer and opens in your browser. Import products from supplier pages, calculate selling prices in RUB from costs in CNY, edit SKUs in bulk, and publish to individual stores. Track moderation, stock, and sales in the same workspace.
 
@@ -9,9 +9,9 @@ Yun-ERP is an open-source ERP for **Ozon sellers**. It runs on your computer and
 
 ![Sample dashboard showing imported products, items awaiting publication, failed submissions, and recent activity](docs/screenshots/dashboard.webp)
 
-[Quick start](#quick-start) · [First listing](#publish-your-first-listing) · [Extension](#optional-browser-extension) · [Permissions](#accounts-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development-and-testing)
+[Quick start](#quick-start) · [First listing](#publish-your-first-listing) · [AI tools](#ai-tools) · [Extension](#optional-browser-extension) · [Permissions](#accounts-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development-and-testing)
 
-The interface and detailed reference guides are in Chinese. This guide includes the Chinese labels you’ll see in the app.
+**For the multilingual interface and updated AI tools, use the current source or build Docker images from it.** The 0.0.2 package predates these changes. Use the globe on the sign-in page or at the top right of the workspace to switch between 简体中文, English and Русский. The browser remembers the choice for each site. Simplified Chinese is the default. Switching keeps your tabs and unsaved drafts open. Product content, store names and the AI output language stay unchanged. Some server and platform messages remain in their original language.
 
 ## Quick start
 
@@ -74,7 +74,7 @@ Use the **live workspace** for these steps. If you only want to practice editing
 1. **Connect your store.** As an administrator, open **店铺管理 → 添加店铺** (add store). Enter an alias, Client-Id, and Api-Key. Save and click **验权** to verify access. Select the store in the top bar, then choose **仓库管理 → 从 Ozon 同步仓库** to sync warehouses.
 2. **Prepare categories and images.** Sync the category tree in **类目资料** and check progress in **定时任务**. Under **图片存储**, configure separate object storage with image URLs that Ozon can fetch.
 3. **Edit a product.** In **采集箱**, click **新建商品** (new product) or open a draft from the [extension](#optional-browser-extension). Check the category, required attributes, images, SKU prices, stock, weight in grams, and package dimensions in millimetres. Save with `Ctrl+S` or `⌘S`.
-4. **Submit and verify.** Choose **保存并上架** (save and publish). Review the store, currency, and SKU grouping. Clicking **立即提交** sends a live request to Ozon. Once Ozon accepts the task, check moderation in **上架记录** (listing history) and verify stock in each warehouse.
+4. **Submit and verify.** Choose **保存并上架** (save and publish). Review the store, currency, and SKU grouping. Confirming submission sends a live request to Ozon. Once Ozon accepts the task, check moderation in **上架记录** (listing history) and verify stock in each warehouse.
 
 <details>
 <summary>See how the product editor flags missing attributes and SKU weight</summary>
@@ -82,6 +82,16 @@ Use the **live workspace** for these steps. If you only want to practice editing
 ![The product editor flags missing attributes at the top and an empty weight field in the last SKU row](docs/screenshots/product-editor.webp)
 
 </details>
+
+## AI tools
+
+1. In **System settings → [AI models](http://127.0.0.1:5000/#/model-manage)**, an administrator can enter the service URL, text model and API key, test the connection and save. Preview a prompt with sample text locally. Keep `{text}` in the user template.
+2. In **[AI writing](http://127.0.0.1:5000/#/ai-write)**, choose a title, description, keywords, translation or custom instruction. Set the output language independently. The product editor lets you review and edit suggestions before applying them to a draft.
+3. In **[AI images](http://127.0.0.1:5000/#/ai-image)**, set the image model, prompt, size and number of images. The active provider must support `/images/generations` for text prompts or `/images/edits` for a reference image. Results are saved to the image library. The connection test checks only `/chat/completions`.
+
+**Review saved prompts after upgrading.** They now take effect during generation. You can disable a custom template or reset just the selected type. If the source category is missing, pick one in the editor or enter the supplier’s category when prompted and review the AI suggestion.
+
+Generation sends your input and any selected reference image to the configured provider and may incur charges. Keep credentials and personal information out of prompts. Check facts and units before listing.
 
 ## Optional browser extension
 
@@ -135,6 +145,7 @@ The frontend uses Vue 3, TypeScript, Vite, Element Plus, and Pinia. The backend 
 
 ```sh
 python -m unittest discover -s backend/tests -p "test_*.py" -v
+npm --prefix frontend-next run test:i18n
 npm --prefix frontend-next run typecheck
 npm --prefix frontend-next run build
 ```

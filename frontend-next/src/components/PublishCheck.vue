@@ -1,45 +1,46 @@
 <template>
-  <el-dialog v-model="visible" title="上架前检查" width="min(760px, 95vw)" :close-on-click-modal="false"
+  <el-dialog v-model="visible" :title="t('上架前检查')" width="min(760px, 95vw)" :close-on-click-modal="false"
     :show-close="!sending" :close-on-press-escape="!sending" @open="reset">
     <div class="options">
-      <el-select v-model="store" placeholder="请选择目标店铺" :disabled="sending" @change="check">
+      <el-select v-model="store" :placeholder="t('请选择目标店铺')" :disabled="sending" @change="check">
         <el-option v-for="s in app.stores" :key="s.id" :value="String(s.store_id)" :label="s.alias + ' · ' + s.currency" />
       </el-select>
       <el-radio-group v-model="mode" :disabled="sending">
-        <el-radio value="auto">智能拆分</el-radio><el-radio value="split">按 SKU 拆分</el-radio><el-radio value="merge">合并卡片</el-radio>
+        <el-radio value="auto">{{ t('智能拆分') }}</el-radio><el-radio value="split">{{ t('按 SKU 拆分') }}</el-radio><el-radio value="merge">{{ t('合并卡片') }}</el-radio>
       </el-radio-group>
     </div>
-    <el-checkbox v-if="session.canManage" v-model="estimate" :disabled="sending" @change="check">货源价为人民币，按系统汇率及 FBO 费率预估利润，低于 10% 时提醒</el-checkbox>
+    <el-checkbox v-if="session.canManage" v-model="estimate" :disabled="sending" @change="check">{{ t('货源价为人民币，按系统汇率及 FBO 费率预估利润，低于 10% 时提醒') }}</el-checkbox>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <div v-loading="checking" style="min-height:90px">
       <template v-if="report">
-        <p>{{ report.store }} · {{ report.currency }}　共 {{ report.rows.length }} 件，{{ blocked }} 件需修改。只检查本地数据，平台审核及图片访问以实际回执为准。</p>
-        <el-alert v-if="!report.authorized" type="warning" title="店铺尚未通过本地验权，请检查授权状态" :closable="false" />
+        <p>{{ t('{store} · {currency}　共 {count} 件，{blocked} 件需修改。只检查本地数据，平台审核及图片访问以实际回执为准。', { store: report.store, currency: report.currency, count: report.rows.length, blocked }) }}</p>
+        <el-alert v-if="!report.authorized" type="warning" :title="t('店铺尚未通过本地验权，请检查授权状态')" :closable="false" />
         <el-table :data="report.rows" max-height="335">
-          <el-table-column label="商品" min-width="145"><template #default="{ row }">{{ row.title || row.id }} · {{ row.count }} SKU</template></el-table-column>
-          <el-table-column label="检查结果" min-width="225">
+          <el-table-column :label="t('商品')" min-width="145"><template #default="{ row }">{{ row.title || row.id }} · {{ row.count }} SKU</template></el-table-column>
+          <el-table-column :label="t('检查结果')" min-width="225">
             <template #default="{ row }">
-              <div v-if="row.margin">已测 SKU 最低预估利润率 {{ row.margin }}</div>
-              <div v-for="(m,i) in row.errors" :key="'error'+i" class="bad">{{ m }}</div>
-              <div v-for="m in row.warnings" :key="m" class="warn">{{ m }}</div>
-              <span v-if="!row.errors.length && !row.warnings.length">本地检查通过</span>
+              <div v-if="row.margin">{{ t('已测 SKU 最低预估利润率 {margin}', { margin: row.margin }) }}</div>
+              <div v-for="(m,i) in row.errors" :key="'error'+i" class="bad">{{ t(m) }}</div>
+              <div v-for="m in row.warnings" :key="m" class="warn">{{ t(m) }}</div>
+              <span v-if="!row.errors.length && !row.warnings.length">{{ t('本地检查通过') }}</span>
             </template>
           </el-table-column>
           <el-table-column v-if="session.can('products.write')" width="65">
-            <template #default="{ row }"><el-button link type="primary" :disabled="sending" @click="edit(row.id)">修改</el-button></template>
+            <template #default="{ row }"><el-button link type="primary" :disabled="sending" @click="edit(row.id)">{{ t('修改') }}</el-button></template>
           </el-table-column>
         </el-table>
       </template>
-      <p v-else-if="!store">多店铺时请明确选择一家店铺，检查不会提交商品。</p>
+      <p v-else-if="!store">{{ t('多店铺时请明确选择一家店铺，检查不会提交商品。') }}</p>
     </div>
     <template #footer>
-      <el-button :disabled="sending" @click="visible = false">取消</el-button>
-      <el-button :disabled="!store || checking || sending" @click="check">重新检查</el-button>
-      <el-button type="primary" :loading="sending" :disabled="!report || checking || !!blocked" @click="publish">确认提交 {{ ids.length }} 件至 Ozon</el-button>
+      <el-button :disabled="sending" @click="visible = false">{{ t('取消') }}</el-button>
+      <el-button :disabled="!store || checking || sending" @click="check">{{ t('重新检查') }}</el-button>
+      <el-button type="primary" :loading="sending" :disabled="!report || checking || !!blocked" @click="publish">{{ t('确认提交 {count} 件至 Ozon', { count: ids.length }) }}</el-button>
     </template>
   </el-dialog>
 </template>
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref, onDeactivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -93,19 +94,21 @@ async function publish() {
   })
   sending.value = false
   if (!res.data?.tasks) {
-    error.value = res.code < 0 ? '提交结果待确认，请先查看任务中心，避免重复提交' : res.msg
+    error.value = res.code < 0 ? t('提交结果待确认，请先查看任务中心，避免重复提交') : res.msg
     if (res.code < 0) report.value = undefined
     return
   }
   const failed = res.data.tasks.filter((r: any) => r.status === 'failed')
   const reused = res.data.tasks.filter((r: any) => r.reused).length
   const skipped: string[] = res.data.skipped || []
-  const message = '新提交 ' + (res.data.tasks.length - failed.length - reused) + ' 件，进行中 ' + reused + ' 件，失败 ' + failed.length + ' 件，跳过 ' + skipped.length + ' 件'
+  const message = t('新提交 {sent} 件，进行中 {active} 件，失败 {failed} 件，跳过 {skipped} 件', {
+    sent: res.data.tasks.length - failed.length - reused, active: reused, failed: failed.length, skipped: skipped.length,
+  })
   visible.value = false
   if (failed.length || skipped.length) {
-    const reasons = [...failed.map((t: any) => t.productId + ' ' + t.error), ...skipped.map(id => id + ' 商品不存在')]
-    await ElMessageBox.alert([message, ...reasons].join('；'), '上架结果', { type: 'warning' }).catch(() => {})
-  } else ElMessage.success(message + '，请在任务中心核对审核结果')
+    const reasons = [...failed.map((t: any) => t.productId + ' ' + t.error), ...skipped.map(id => id + t(' 商品不存在'))]
+    await ElMessageBox.alert([message, ...reasons].join('；'), t('上架结果'), { type: 'warning' }).catch(() => {})
+  } else ElMessage.success(message + t('，请在任务中心核对审核结果'))
   if (res.code === 200) emit('submitted')
 }
 onDeactivated(() => { request++; visible.value = false })

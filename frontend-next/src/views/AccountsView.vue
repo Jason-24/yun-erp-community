@@ -2,98 +2,98 @@
   <section class="erp-page erp-page--scroll accounts">
     <header class="erp-heading">
       <div>
-        <h1>账号与权限</h1>
-        <p>角色决定可用的功能，店铺范围决定可访问的业务数据。</p>
+        <h1>{{ t('账号与权限') }}</h1>
+        <p>{{ t('角色决定可用的功能，店铺范围决定可访问的业务数据。') }}</p>
       </div>
       <div class="erp-heading-actions">
-        <el-button @click="$router.push('/roles')">角色管理</el-button>
-        <el-button @click="$router.push('/operation-logs')">操作日志</el-button>
-        <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
-        <el-button type="primary" :icon="Plus" @click="edit()">新增账号</el-button>
+        <el-button @click="$router.push('/roles')">{{ t('角色管理') }}</el-button>
+        <el-button @click="$router.push('/operation-logs')">{{ t('操作日志') }}</el-button>
+        <el-button :icon="Refresh" :loading="loading" @click="load">{{ t('刷新') }}</el-button>
+        <el-button type="primary" :icon="Plus" @click="edit()">{{ t('新增账号') }}</el-button>
       </div>
     </header>
     <el-alert v-if="loadError" type="error" :title="loadError" :closable="false" />
     <div v-loading="loading" class="account-list">
       <table>
         <thead>
-          <tr><th>账号</th><th>角色</th><th>店铺范围</th><th>状态</th><th>最近登录</th><th>操作</th></tr>
+          <tr><th>{{ t('账号') }}</th><th>{{ t('角色') }}</th><th>{{ t('店铺范围') }}</th><th>{{ t('状态') }}</th><th>{{ t('最近登录') }}</th><th>{{ t('操作') }}</th></tr>
         </thead>
         <tbody>
           <tr v-for="user in accounts" :key="user.id">
             <td class="identity">
               <strong>{{ user.username }}</strong>
-              <small v-if="user.id === session.user.id">当前账号</small>
+              <small v-if="user.id === session.user.id">{{ t('当前账号') }}</small>
               <p v-if="user.nickname !== user.username">{{ user.nickname }}</p>
             </td>
-            <td>{{ user.roleName }}</td>
-            <td class="scope">{{ scopeLabel(user) }}</td>
-            <td><span :class="['status', user.status]">{{ user.status === 'active' ? '正常' : '已停用' }}</span></td>
-            <td class="last-login">{{ user.last_login_at || (user.id === session.user.id ? '首次登录' : '尚未登录') }}</td>
+            <td>{{ roleLabels[user.role] ? t(user.roleName) : user.roleName }}</td>
+            <td class="scope" :data-label="t('店铺范围')">{{ scopeLabel(user) }}</td>
+            <td><span :class="['status', user.status]">{{ user.status === 'active' ? t('正常') : t('已停用') }}</span></td>
+            <td class="last-login" :data-label="t('最近登录')">{{ user.last_login_at || (user.id === session.user.id ? t('首次登录') : t('尚未登录')) }}</td>
             <td class="actions">
-              <el-button link type="primary" @click="edit(user)">编辑</el-button>
+              <el-button link type="primary" @click="edit(user)">{{ t('编辑') }}</el-button>
               <template v-if="user.id !== session.user.id">
-                <el-button link type="primary" @click="resetTarget = user">重置密码</el-button>
+                <el-button link type="primary" @click="resetTarget = user">{{ t('重置密码') }}</el-button>
                 <el-button link :type="user.status === 'active' ? 'danger' : 'primary'"
-                  :disabled="saving" @click="toggleStatus(user)">{{ user.status === 'active' ? '停用' : '启用' }}</el-button>
+                  :disabled="saving" @click="toggleStatus(user)">{{ user.status === 'active' ? t('停用') : t('启用') }}</el-button>
               </template>
-              <el-button v-else link type="primary" @click="changeOwn = true">修改密码</el-button>
+              <el-button v-else link type="primary" @click="changeOwn = true">{{ t('修改密码') }}</el-button>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
     <section class="roles">
-      <h2>内置角色</h2>
+      <h2>{{ t('内置角色') }}</h2>
       <dl>
         <template v-for="(label, role) in roleLabels" :key="role">
-          <dt>{{ label }}</dt><dd>{{ descriptions[role] }}</dd>
+          <dt>{{ t(label) }}</dt><dd>{{ t(descriptions[role]) }}</dd>
         </template>
       </dl>
     </section>
 
-    <el-dialog v-model="showForm" :title="editing ? '编辑账号' : '新增账号'" width="min(480px, 94vw)" top="5vh"
+    <el-dialog v-model="showForm" :title="editing ? t('编辑账号') : t('新增账号')" width="min(480px, 94vw)" top="5vh"
       :close-on-click-modal="false" destroy-on-close @closed="form.password = form.repeat = ''">
       <el-form label-position="top" size="default" @submit.prevent="save">
-        <el-form-item label="账号" required>
+        <el-form-item :label="t('账号')" required>
           <el-input v-model.trim="form.username" :disabled="!!editing" maxlength="32" autocomplete="off" />
         </el-form-item>
-        <el-form-item label="昵称">
-          <el-input v-model.trim="form.nickname" maxlength="40" placeholder="留空使用账号名" />
+        <el-form-item :label="t('昵称')">
+          <el-input v-model.trim="form.nickname" maxlength="40" :placeholder="t('留空使用账号名')" />
         </el-form-item>
-        <el-form-item label="角色">
+        <el-form-item :label="t('角色')">
           <el-select v-model="form.role" :disabled="editing?.id === session.user.id">
-            <el-option v-for="(label, role) in roleLabels" :key="role" :value="role" :label="label" />
+            <el-option v-for="(label, role) in roleLabels" :key="role" :value="role" :label="t(label)" />
             <el-option v-for="role in catalog?.list" :key="role.id" :value="role.key" :label="role.name" />
           </el-select>
           <p class="hint">{{ description }}</p>
         </el-form-item>
-        <el-form-item v-if="form.role !== 'admin'" label="店铺范围">
+        <el-form-item v-if="form.role !== 'admin'" :label="t('店铺范围')">
           <el-radio-group v-model="form.allStores">
-            <el-radio :value="false">指定店铺</el-radio>
-            <el-radio :value="true">全部店铺（含未来新增）</el-radio>
+            <el-radio :value="false">{{ t('指定店铺') }}</el-radio>
+            <el-radio :value="true">{{ t('全部店铺（含未来新增）') }}</el-radio>
           </el-radio-group>
           <el-select v-if="!form.allStores" v-model="form.storeIds" multiple filterable collapse-tags
-            collapse-tags-tooltip placeholder="选择可访问的店铺" class="shop-picker">
+            collapse-tags-tooltip :placeholder="t('选择可访问的店铺')" class="shop-picker">
             <el-option v-for="shop in app.stores" :key="shop.id" :value="Number(shop.id)"
-              :label="(shop.alias || '店铺') + ' · ' + shop.store_id" />
+              :label="(shop.alias || t('店铺')) + ' · ' + shop.store_id" />
           </el-select>
-          <p v-if="!form.allStores && !form.storeIds.length" class="hint warning">未选择店铺，该账号将看不到任何店铺业务数据。</p>
-          <p v-else class="hint">{{ form.allStores ? '可访问所有店铺和未分配的采集草稿。' : '仅可访问授权店铺的业务数据。' }}</p>
+          <p v-if="!form.allStores && !form.storeIds.length" class="hint warning">{{ t('未选择店铺，该账号将看不到任何店铺业务数据。') }}</p>
+          <p v-else class="hint">{{ form.allStores ? t('可访问所有店铺和未分配的采集草稿。') : t('仅可访问授权店铺的业务数据。') }}</p>
         </el-form-item>
         <template v-if="!editing">
-          <el-form-item label="初始密码" required>
-            <el-input v-model="form.password" type="password" show-password autocomplete="new-password" placeholder="至少 8 个字符" />
+          <el-form-item :label="t('初始密码')" required>
+            <el-input v-model="form.password" type="password" show-password autocomplete="new-password" :placeholder="t('至少 8 个字符')" />
           </el-form-item>
-          <el-form-item label="确认密码" required>
+          <el-form-item :label="t('确认密码')" required>
             <el-input v-model="form.repeat" type="password" autocomplete="new-password" @keyup.enter="save" />
           </el-form-item>
         </template>
-        <p v-else-if="editing.id !== session.user.id" class="warning">变更角色或店铺范围后，该账号的所有会话和扩展配对码会立即失效。</p>
+        <p v-else-if="editing.id !== session.user.id" class="warning">{{ t('变更角色或店铺范围后，该账号的所有会话和扩展配对码会立即失效。') }}</p>
         <p v-if="error" role="alert">{{ error }}</p>
       </el-form>
       <template #footer>
-        <el-button :disabled="saving" @click="showForm = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">{{ editing ? '保存' : '创建账号' }}</el-button>
+        <el-button :disabled="saving" @click="showForm = false">{{ t('取消') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="save">{{ editing ? t('保存') : t('创建账号') }}</el-button>
       </template>
     </el-dialog>
     <PasswordDialog v-if="resetTarget || changeOwn" :target="resetTarget" @close="resetTarget = undefined; changeOwn = false" />
@@ -101,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, onActivated, onDeactivated, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
@@ -130,15 +131,15 @@ const form = reactive({ username: '', nickname: '', role: 'viewer' as Role, allS
 const error = ref('')
 const loadError = ref('')
 
-const description = computed(() => descriptions[form.role] || catalog.value?.list
-  .find(role => role.key === form.role)?.permissions.map(key => catalog.value?.permissions[key]).join('、'))
+const description = computed(() => t(descriptions[form.role]) || catalog.value?.list
+  .find(role => role.key === form.role)?.permissions.map(key => t(catalog.value?.permissions[key])).join('、'))
 
 function scopeLabel(user: Account) {
-  if (!user.storeIds) return '全部店铺'
+  if (!user.storeIds) return t('全部店铺')
   return user.storeIds.map(id => {
     const shop = app.stores.find(item => Number(item.id) === id)
-    return shop?.alias || shop?.store_id || '已移除 #' + id
-  }).join('、') || '未授权店铺'
+    return shop?.alias || shop?.store_id || t('已移除 #') + id
+  }).join('、') || t('未授权店铺')
 }
 
 async function load() {
@@ -174,9 +175,9 @@ async function save() {
   const { username, password, repeat, nickname, role } = form
   const id = editing.value?.id
   const storeIds = role === 'admin' || form.allStores ? null : form.storeIds
-  if (!username) { error.value = '请输入账号'; return }
-  if (!id && (password.length < 8 || !password.trim())) { error.value = '初始密码至少 8 个字符'; return }
-  if (!id && repeat !== password) { error.value = '两次输入的密码不一致'; return }
+  if (!username) { error.value = t('请输入账号'); return }
+  if (!id && (password.length < 8 || !password.trim())) { error.value = t('初始密码至少 8 个字符'); return }
+  if (!id && repeat !== password) { error.value = t('两次输入的密码不一致'); return }
   saving.value = true
   const res = await apiRequest<Account>(id ? '/api/accounts/' + id : '/api/accounts', {
     method: id ? 'PUT' : 'POST',
@@ -192,10 +193,10 @@ async function save() {
 
 async function toggleStatus(user: Account) {
   const disable = user.status === 'active'
-  const message = disable ? '该账号的所有会话和扩展配对码会立即失效，业务数据将保留。'
-    : '启用后，该账号可使用原密码登录，拥有' + user.roleName + '权限。'
+  const message = disable ? t('该账号的所有会话和扩展配对码会立即失效，业务数据将保留。')
+    : t('启用后，该账号可使用原密码登录，拥有{role}权限。', { role: roleLabels[user.role] ? t(user.roleName) : user.roleName })
   try {
-    await ElMessageBox.confirm(message, (disable ? '停用' : '启用') + '账号 ' + user.username)
+    await ElMessageBox.confirm(message, (disable ? t('停用账号') : t('启用账号')) + ' ' + user.username)
   } catch { return }
   saving.value = true
   const res = await apiRequest('/api/accounts/' + user.id, {
@@ -203,7 +204,7 @@ async function toggleStatus(user: Account) {
   })
   saving.value = false
   if (res.code !== 200) return ElMessage.error(res.msg)
-  ElMessage.success(disable ? '已停用账号' : '已启用账号')
+  ElMessage.success(disable ? t('已停用账号') : t('已启用账号'))
   await load()
 }
 </script>
@@ -245,7 +246,7 @@ dd { margin:0; color:var(--erp-text-secondary); }
   td { padding:0; border:none; }
   .last-login,.actions,.scope { grid-column:1/-1; }
   .scope { grid-row:2; }
-  .scope::before { content:'店铺范围　'; color:var(--erp-text-secondary); }
-  .last-login::before { content:'最近登录　'; }
+  .scope::before { content:attr(data-label) '　'; color:var(--erp-text-secondary); }
+  .last-login::before { content:attr(data-label) '　'; }
 }
 </style>

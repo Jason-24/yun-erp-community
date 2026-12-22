@@ -2,29 +2,29 @@
   <section class="erp-page logs">
     <header class="erp-heading">
       <div>
-        <h1>操作日志</h1>
-        <p>记录本机登录、写入和访问失败。结果反映接口响应，上架最终状态请查看上架记录。</p>
+        <h1>{{ t('操作日志') }}</h1>
+        <p>{{ t('记录本机登录、写入和访问失败。结果反映接口响应，上架最终状态请查看上架记录。') }}</p>
       </div>
-      <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+      <el-button :icon="Refresh" :loading="loading" @click="load">{{ t('刷新') }}</el-button>
     </header>
     <div class="erp-card erp-card--table">
       <div class="erp-toolbar">
         <div class="erp-toolbar-left">
-          <el-input v-model.trim="keyword" placeholder="搜索账号、操作、对象或路径" clearable maxlength="100"
+          <el-input v-model.trim="keyword" :placeholder="t('搜索账号、操作、对象或路径')" clearable maxlength="100"
             :prefix-icon="Search" @keyup.enter="search" @clear="search" />
-          <el-select v-model="days" aria-label="时间范围" placeholder="全部时间" @change="search">
-            <el-option label="全部时间" value="" />
-            <el-option label="近 24 小时" value="1" />
-            <el-option label="近 7 天" value="7" />
-            <el-option label="近 30 天" value="30" />
+          <el-select v-model="days" :aria-label="t('时间范围')" :placeholder="t('全部时间')" @change="search">
+            <el-option :label="t('全部时间')" value="" />
+            <el-option :label="t('近 24 小时')" value="1" />
+            <el-option :label="t('近 7 天')" value="7" />
+            <el-option :label="t('近 30 天')" value="30" />
           </el-select>
-          <el-select v-model="result" aria-label="操作结果" placeholder="全部结果" @change="search">
-            <el-option label="全部结果" value="" />
-            <el-option label="成功" value="success" />
-            <el-option label="拒绝" value="denied" />
-            <el-option label="失败" value="failed" />
+          <el-select v-model="result" :aria-label="t('操作结果')" :placeholder="t('全部结果')" @change="search">
+            <el-option :label="t('全部结果')" value="" />
+            <el-option :label="t('成功')" value="success" />
+            <el-option :label="t('拒绝')" value="denied" />
+            <el-option :label="t('失败')" value="failed" />
           </el-select>
-          <el-button type="primary" @click="search">查询</el-button>
+          <el-button type="primary" @click="search">{{ t('查询') }}</el-button>
         </div>
       </div>
       <el-alert v-if="error" type="error" :title="error" :closable="false" />
@@ -32,39 +32,39 @@
         <div v-if="mobile" class="mobile-logs">
           <article v-for="row in logs" :key="row.id">
             <div class="log-title">
-              <strong>{{ row.action }}</strong>
+              <strong>{{ t(row.action) }}</strong>
               <el-tag size="small" :type="outcome(row.status).type">{{ outcome(row.status).label }} {{ row.status }}</el-tag>
             </div>
-            <small>{{ row.username || '未登录' }} · {{ sourceName(row.source) }} · {{ localTime(row.created_at) }}</small>
+            <small>{{ row.username || t('未登录') }} · {{ sourceName(row.source) }} · {{ localTime(row.created_at) }}</small>
             <p v-if="row.target">{{ row.target }}</p>
             <small v-if="row.detail">{{ row.detail }}</small>
             <small>{{ row.method }} {{ row.route }}</small>
           </article>
-          <el-empty v-if="!loading && !logs.length" :image-size="64" description="没有符合条件的操作记录" />
+          <el-empty v-if="!loading && !logs.length" :image-size="64" :description="t('没有符合条件的操作记录')" />
         </div>
-        <el-table v-else :data="logs" height="100%" row-key="id" empty-text="没有符合条件的操作记录">
-          <el-table-column label="时间（本地）" width="158">
+        <el-table v-else :data="logs" height="100%" row-key="id" :empty-text="t('没有符合条件的操作记录')">
+          <el-table-column :label="t('时间（本地）')" width="158">
             <template #default="{row}">
               {{ localTime(row.created_at) }}
               <small>{{ sourceName(row.source) }}</small>
             </template>
           </el-table-column>
-          <el-table-column label="账号" width="138">
+          <el-table-column :label="t('账号')" width="138">
             <template #default="{row}">
-              {{ row.username || '未登录' }}<small v-if="row.role">{{ row.role }}</small>
+              {{ row.username || t('未登录') }}<small v-if="row.role">{{ t(row.role) }}</small>
             </template>
           </el-table-column>
-          <el-table-column label="操作" min-width="214">
+          <el-table-column :label="t('操作')" min-width="214">
             <template #default="{row}">
-              {{ row.action }}<small>{{ row.method }} {{ row.route }}</small>
+              {{ t(row.action) }}<small>{{ row.method }} {{ row.route }}</small>
             </template>
           </el-table-column>
-          <el-table-column label="对象与变更" min-width="215">
+          <el-table-column :label="t('对象与变更')" min-width="215">
             <template #default="{row}">
               {{ row.target || (row.detail ? '' : '—') }}<small v-if="row.detail">{{ row.detail }}</small>
             </template>
           </el-table-column>
-          <el-table-column label="结果" width="105" fixed="right" align="center">
+          <el-table-column :label="t('结果')" width="105" fixed="right" align="center">
             <template #default="{row}">
               <el-tag size="small" :type="outcome(row.status).type">{{ outcome(row.status).label }} {{ row.status }}</el-tag>
             </template>
@@ -72,7 +72,7 @@
         </el-table>
       </div>
       <div class="erp-pagination">
-        <span>共 {{ total }} 条</span>
+        <span>{{ t('共 {total} 条', { total }) }}</span>
         <el-pagination v-model:current-page="page" :total="total" :page-size="pageSize" :pager-count="5"
           layout="prev, pager, next" background @current-change="load" />
       </div>
@@ -81,12 +81,13 @@
 </template>
 
 <script setup lang="ts">
+import { locale, t } from '@/i18n'
 import { onActivated, onBeforeUnmount, ref } from 'vue'
 import { Refresh, Search } from '@element-plus/icons-vue'
 import { apiRequest } from '@/api/client'
 
 defineOptions({ name: 'OperationLogs' })
-const sourceName = (source:string) => source==='worker' ? '后台任务' : source==='extension' ? '采集扩展' : '管理端'
+const sourceName = (source:string) => source==='worker' ? t('后台任务') : source==='extension' ? t('采集扩展') : t('管理端')
 interface LogEntry {
   id: number
   created_at: string
@@ -118,12 +119,12 @@ const pageSize = 30
 let generation = 0
 
 function localTime(time: string) {
-  return new Date(time.replace(' ', 'T') + 'Z').toLocaleString('zh-CN', { hour12: false })
+  return new Date(time.replace(' ', 'T') + 'Z').toLocaleString(locale.value, { hour12: false })
 }
 function outcome(code: number) {
-  if (code < 400) return { label: '成功', type: 'success' } as const
-  if (code === 401 || code === 403) return { label: '拒绝', type: 'warning' } as const
-  return { label: '失败', type: 'danger' } as const
+  if (code < 400) return { label: t('成功'), type: 'success' } as const
+  if (code === 401 || code === 403) return { label: t('拒绝'), type: 'warning' } as const
+  return { label: t('失败'), type: 'danger' } as const
 }
 async function load() {
   const current = ++generation

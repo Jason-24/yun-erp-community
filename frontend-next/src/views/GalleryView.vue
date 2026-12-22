@@ -3,21 +3,21 @@
     <div class="erp-card erp-card--table">
       <div class="erp-toolbar">
         <div class="erp-toolbar-left">
-          <strong style="font-size: 14px">素材图片库</strong>
-          <el-input v-model="keyword" placeholder="搜索文件名 / 标签" clearable style="width: 220px" @keyup.enter="loadAssets" @clear="loadAssets" />
-          <el-button type="primary" plain @click="loadAssets">查询</el-button>
+          <strong style="font-size: 14px">{{ t('素材图片库') }}</strong>
+          <el-input v-model="keyword" :placeholder="t('搜索文件名 / 标签')" clearable style="width: 220px" @keyup.enter="loadAssets" @clear="loadAssets" />
+          <el-button type="primary" plain @click="loadAssets">{{ t('查询') }}</el-button>
         </div>
         <div class="erp-toolbar-right">
           <label class="el-button el-button--primary el-button--small" style="cursor: pointer">
-            上传本地图片
+            {{ t('上传本地图片') }}
             <input type="file" accept="image/*" multiple style="display: none" @change="handleUpload" />
           </label>
-          <el-button :icon="Refresh" @click="loadAssets">刷新</el-button>
+          <el-button :icon="Refresh" @click="loadAssets">{{ t('刷新') }}</el-button>
         </div>
       </div>
 
       <div class="gallery-scroll" v-loading="loading">
-        <el-empty v-if="!assets.length && !loading" description="图片库为空，点击右上角上传图片" />
+        <el-empty v-if="!assets.length && !loading" :description="t('图片库为空，点击右上角上传图片')" />
         <div v-else class="gallery-grid">
           <div v-for="item in assets" :key="item.id || item.url" class="gallery-card">
             <div class="gallery-img-wrap">
@@ -25,13 +25,13 @@
             </div>
             <div class="gallery-meta">
               <div class="gallery-name" :title="item.filename || item.name || item.url">
-                {{ item.filename || item.name || '图片素材' }}
+                {{ item.filename || item.name || t('图片素材') }}
               </div>
               <div class="gallery-ops">
-                <el-button link type="primary" size="small" @click="copyUrl(item.url)">复制链接</el-button>
-                <el-popconfirm v-if="item.id" title="确定删除该图片？" @confirm="removeAsset(item.id)">
+                <el-button link type="primary" size="small" @click="copyUrl(item.url)">{{ t('复制链接') }}</el-button>
+                <el-popconfirm v-if="item.id" :title="t('确定删除该图片？')" @confirm="removeAsset(item.id)">
                   <template #reference>
-                    <el-button link type="danger" size="small">删除</el-button>
+                    <el-button link type="danger" size="small">{{ t('删除') }}</el-button>
                   </template>
                 </el-popconfirm>
               </div>
@@ -44,7 +44,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { t } from '@/i18n'
+import { onActivated, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
@@ -77,10 +78,10 @@ async function handleUpload(e: Event) {
   try {
     const res = await erpApi.uploadGallery(files)
     if (res.code === 200) {
-      ElMessage.success(`成功上传 ${files.length} 张图片`)
+      ElMessage.success(t('成功上传 {count} 张图片', { count: files.length }))
       loadAssets()
     } else {
-      ElMessage.error(res.msg || '上传失败')
+      ElMessage.error(res.msg || t('上传失败'))
     }
   } finally {
     loading.value = false
@@ -90,23 +91,23 @@ async function handleUpload(e: Event) {
 async function copyUrl(url: string) {
   try {
     await navigator.clipboard.writeText(url)
-    ElMessage.success('图片链接已复制')
+    ElMessage.success(t('图片链接已复制'))
   } catch {
-    ElMessage.warning('复制失败')
+    ElMessage.warning(t('复制失败'))
   }
 }
 
 async function removeAsset(id: number) {
   const res = await erpApi.deleteGalleryAsset(id)
   if (res.code === 200) {
-    ElMessage.success('已删除')
+    ElMessage.success(t('已删除'))
     loadAssets()
   } else {
-    ElMessage.error(res.msg || '删除失败')
+    ElMessage.error(res.msg || t('删除失败'))
   }
 }
 
-onMounted(loadAssets)
+onActivated(loadAssets)
 </script>
 
 <style scoped>

@@ -1,39 +1,54 @@
 <template>
   <div class="erp-page erp-page--scroll">
+    <AiProviderStatus images />
     <div class="ai-img-grid">
       <div class="erp-card">
-        <strong style="font-size: 14px; display: block; margin-bottom: 12px">AI 商品图生成</strong>
-        <el-form label-width="90px" size="small">
-          <el-form-item label="画面提示词" required>
+        <strong style="font-size: 14px; display: block; margin-bottom: 12px">{{ t('AI 商品图生成') }}</strong>
+        <el-form label-position="top" size="small" :disabled="generating">
+          <el-form-item :label="t('图片模型')" required>
+            <el-input v-model.trim="model" placeholder="gpt-image-1" />
+          </el-form-item>
+          <el-form-item :label="t('画面提示词')" required>
             <el-input
               v-model="prompt"
               type="textarea"
               :rows="5"
-              placeholder="描述你想要生成的电商主图 / 场景图，如：极简纯白背景无线蓝牙耳机，柔和棚拍光..."
+              :placeholder="t('描述你想要生成的电商主图 / 场景图，如：极简纯白背景无线蓝牙耳机，柔和棚拍光...')"
             />
           </el-form-item>
-          <el-form-item label="画幅尺寸">
-            <el-select v-model="size" style="width: 180px">
-              <el-option label="1024 × 1024 (1:1 主图)" value="1024x1024" />
-              <el-option label="900 × 1200 (3:4 竖图)" value="900x1200" />
-              <el-option label="1200 × 900 (4:3 横图)" value="1200x900" />
+          <el-form-item :label="t('画幅尺寸')">
+            <el-select v-model="size" style="width: min(280px, 100%)">
+              <el-option :label="t('1024 × 1024 (1:1 主图)')" value="1024x1024" />
+              <el-option :label="t('1024 × 1536 (2:3 竖图)')" value="1024x1536" />
+              <el-option :label="t('1536 × 1024 (3:2 横图)')" value="1536x1024" />
             </el-select>
           </el-form-item>
-          <el-form-item label="参考图 URL">
-            <el-input v-model="referenceUrl" placeholder="可选：粘贴商品原图链接用于重绘/换背景" />
+          <el-form-item :label="t('生成数量')">
+            <el-input-number v-model="count" :min="1" :max="4" :precision="0" />
           </el-form-item>
+          <el-form-item :label="t('参考图 URL')">
+            <el-input v-model="referenceUrl" :placeholder="t('可选：粘贴商品原图链接用于重绘/换背景')" />
+          </el-form-item>
+          <p class="hint">{{ referenceUrl.trim() ? t('参考图将发送至当前服务商的 /images/edits 接口，请使用有权处理的公网图片。') : t('图片模型需支持 /images/generations 接口。') }}</p>
+          <p class="hint">{{ t('输入内容将发送给当前服务商，生成可能产生费用。') }}</p>
           <el-form-item>
-            <el-button type="primary" :loading="generating" @click="runGenerate">生成图片并存入图库</el-button>
+            <el-button type="primary" :loading="generating" @click="runGenerate">{{ t('生成图片并存入图库') }}</el-button>
           </el-form-item>
         </el-form>
       </div>
 
       <div class="erp-card">
-        <strong style="font-size: 14px; display: block; margin-bottom: 12px">生成结果预览</strong>
-        <el-empty v-if="!results.length" description="生成的图片会展示在此处，并自动入库「图片库」" :image-size="64" />
-        <div v-else class="gen-grid">
-          <div v-for="(item, idx) in results" :key="idx" class="gen-card">
-            <img :src="imagePreviewUrl(item.url || item)" alt="" />
+        <div class="preview-heading">
+          <strong>{{ t('生成结果预览') }}</strong>
+          <router-link to="/gallery">{{ t('图片库') }} →</router-link>
+        </div>
+        <p v-if="generating" role="status" class="hint">{{ t('正在生成并保存图片，请勿重复提交') }}</p>
+        <el-empty v-else-if="!results.length" :description="t('生成的图片会展示在此处，并自动入库「图片库」')" :image-size="64" />
+        <div class="gen-grid">
+          <div v-for="(item, idx) in results" :key="item.id" class="gen-card">
+            <el-image :src="item.url" :preview-src-list="urls" :initial-index="idx" preview-teleported fit="contain"
+              :alt="t('AI 商品图生成')" />
+            <a :href="item.url" download>{{ t('下载图片') }}</a>
           </div>
         </div>
       </div>
@@ -42,10 +57,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { t } from '@/i18n'
+import { ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { erpApi } from '@/api/erp'
-import { imagePreviewUrl } from '@/api/client'
+import AiProviderStatus from '@/components/AiProviderStatus.vue'
 
 defineOptions({ name: 'AiImage' })
 
@@ -53,31 +69,29 @@ const prompt = ref('')
 const size = ref('1024x1024')
 const referenceUrl = ref('')
 const generating = ref(false)
-const results = ref<any[]>([])
+const model = ref('gpt-image-1')
+const count = ref(1)
+const results = ref<Array<{ id: string; url: string }>>([])
+const urls = computed(() => results.value.map(item => item.url))
 
 async function runGenerate() {
-  if (!prompt.value.trim()) {
-    ElMessage.warning('请输入提示词')
-    return
-  }
+  if (generating.value) return
+  if (!prompt.value.trim()) return ElMessage.warning(t('请输入提示词'))
+  if (!model.value) return ElMessage.warning(t('请输入图片模型名称'))
+  if (!count.value) return ElMessage.warning(t('每次可生成 1 至 4 张图片'))
   generating.value = true
   try {
     const res = await erpApi.generateAiImage({
-      prompt: prompt.value.trim(),
-      size: size.value,
+      prompt: prompt.value.trim(), model: model.value, count: count.value, size: size.value,
       referenceUrl: referenceUrl.value.trim() || undefined,
     })
-    if (res.code === 200 && res.data) {
-      const list = Array.isArray(res.data.images)
-        ? res.data.images
-        : res.data.url
-          ? [res.data]
-          : []
-      results.value = [...list, ...results.value]
-      ElMessage.success('图片生成成功')
-    } else {
-      ElMessage.error(res.msg || '生成失败，请先在「AI 模型配置」中配置支持生图的模型')
-    }
+    if (res.code !== 200) return ElMessage.error(res.msg || t('AI 生成失败'))
+    const saved = res.data?.assets?.filter(item => item.url) || []
+    if (!saved.length) return ElMessage.error(t('模型未返回可保存的图片'))
+    results.value = [...saved, ...results.value]
+    const message = t('已保存 {saved} / {count} 张图片', { saved: saved.length, count: count.value })
+    if (saved.length < count.value) ElMessage.warning(message)
+    else ElMessage.success(message)
   } finally {
     generating.value = false
   }
@@ -104,7 +118,12 @@ async function runGenerate() {
   background: var(--erp-surface-subtle);
 }
 
-.gen-card img {
+a { color: var(--erp-blue); text-decoration:none; }
+.preview-heading { display:flex; justify-content:space-between; gap:12px; margin-bottom:14px; font-size:14px; }
+.hint { font-size:12px; color:var(--erp-text-secondary); overflow-wrap:anywhere; line-height:1.6; }
+.ai-img-grid > div { min-width:0; }
+.gen-card a { display:block; text-align:center; padding:8px; }
+.gen-card .el-image {
   width: 100%;
   aspect-ratio: 1;
   object-fit: contain;

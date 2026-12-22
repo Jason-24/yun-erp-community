@@ -2,6 +2,8 @@
 /**
  * Unified HTTP client for Yun-ERP backend (/api/*).
  */
+import { t } from '@/i18n'
+
 export interface ApiResponse<T = any> {
   code: number
   msg: string
@@ -44,12 +46,14 @@ export async function apiRequest<T = any>(
       msg: `HTTP ${res.status}`,
       data: null,
     }))
+    // Only translate known system messages. Keep response data and platform feedback intact.
+    if (typeof data?.msg === 'string' && endpoint !== '/api/auth/login') data.msg = t(data.msg)
     return data as ApiResponse<T>
   } catch (err: any) {
     if (err?.name === 'AbortError') {
-      return { code: -1, msg: '请求超时，请检查网络连接', data: null as any }
+      return { code: -1, msg: t('请求超时，请检查网络连接'), data: null as any }
     }
-    return { code: -2, msg: err?.message || '后端服务未连接', data: null as any }
+    return { code: -2, msg: err?.message || t('后端服务未连接'), data: null as any }
   } finally {
     window.clearTimeout(timer)
     options.signal?.removeEventListener('abort', cancel)

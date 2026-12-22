@@ -1,7 +1,7 @@
 """
 AI 提示词配置服务
 
-把原本硬编码在 AIService._build_prompt 里的提示词抽出来，支持可视化编辑。
+管理生成与预览共用的提示词。
 
 存储：与 AI 提供商配置共用 SQLite app_settings 的 prompts 字段
 结构：
@@ -20,6 +20,7 @@ AI 提示词配置服务
     {language}   语言代码，默认 ru
     {lang_name}  语言中文名，如「俄语」
 """
+import re
 from datetime import datetime
 
 from services.ai_config_service import _load_config, _save_config
@@ -41,12 +42,12 @@ PLACEHOLDERS = [
     {'key': '{lang_name}', 'desc': '语言中文名，如 俄语 / 英语'},
 ]
 
-# 默认提示词（与改造前 AIService 的行为保持一致）
+# 未配置或暂时停用自定义模板时，使用内置提示词。
 DEFAULT_PROMPTS = {
     'title': {
         'system': (
             '你是专业的跨境电商文案专家，擅长为 {platform} 平台生成吸引买家的商品标题。'
-            '标题应简洁有力，包含核心卖点，不超过 200 字符。'
+            '根据所给事实写一个简洁的标题，保留品牌、型号和规格，不编造参数或促销信息，不超过 200 字符。'
             '请用{lang_name}输出，仅返回标题文本，不要加任何前缀说明。'
         ),
         'user': '请为以下商品生成一个优化的商品标题：\n{text}',
@@ -55,7 +56,7 @@ DEFAULT_PROMPTS = {
     'description': {
         'system': (
             '你是专业的跨境电商文案专家，擅长为 {platform} 平台撰写商品描述。'
-            '描述应突出产品卖点、规格参数、使用场景和售后保障，结构清晰。'
+            '仅依据给出的事实介绍用途、卖点和规格，保留数字与单位。不要虚构材质、认证或售后承诺。使用纯文本，不含 HTML、外链，不超过 6000 字符。'
             '请用{lang_name}输出，仅返回描述文本。'
         ),
         'user': '请为以下商品生成详细的商品描述：\n{text}',
@@ -73,13 +74,13 @@ DEFAULT_PROMPTS = {
     'translate': {
         'system': (
             '你是专业翻译，擅长电商文案翻译。请将用户提供的文本翻译为{lang_name}。'
-            '保持原文的营销语气和格式，仅返回翻译结果。'
+            '保持原文格式、品牌、型号、数量和单位，仅返回翻译结果。'
         ),
         'user': '请翻译以下文本：\n{text}',
         'enabled': True,
     },
     'custom': {
-        'system': '你是专业的电商文案助手。',
+        'system': '你是专业的电商文案助手。按用户指令用{lang_name}输出，不编造商品事实。',
         'user': '{text}',
         'enabled': True,
     },
@@ -118,6 +119,30 @@ def get_prompts():
     return result
 
 
+def render_prompt(content_type, text, params, template=None):
+    """Render once so braces inside product text remain literal."""
+    if content_type not in DEFAULT_PROMPTS:
+        raise ValueError('不支持的 AI 生成类型')
+    if template is None:
+        template = get_prompts()[content_type]
+    if template.get('enabled') is False:
+        template = DEFAULT_PROMPTS[content_type]
+    if not template['system'].strip() or '{text}' not in template['user']:
+        raise ValueError('请填写系统提示词，并在用户提示词中保留 {text}')
+    language = params.get('language') or 'ru'
+    languages = {'ru': '俄语', 'en': '英语', 'de': '德语', 'zh': '中文'}
+    values = {
+        'text': text, 'language': language,
+        'lang_name': languages.get(language, language),
+        'platform': params.get('platform') or 'ozon',
+    }
+
+    def render(source):
+        return re.sub(r'\{(text|language|lang_name|platform)\}', lambda m: values[m[1]], source.strip())
+
+    return render(template['system']), render(template['user'])
+
+
 def update_prompts(updates):
     """批量保存提示词配置
 
@@ -154,7 +179,9 @@ def update_prompts(updates):
         user = payload.get('user', current.get('user', default['user']))
         enabled = payload.get('enabled', current.get('enabled', True))
 
-        system = (system or '').strip()
+        if not isinstance(system, str) or not isinstance(user, str) or not isinstance(enabled, bool):
+            raise ValueError('提示词格式不正确')
+        system = system.strip()
         user = (user or '').strip()
 
         if not system:
@@ -162,10 +189,8 @@ def update_prompts(updates):
         if not user:
             raise ValueError(f'「{CONTENT_TYPES[content_type]}」的用户提示词不能为空')
         # {text} 是唯一无法自动补齐的占位符，缺了 AI 就收不到商品内容
-        if '{text}' not in user and content_type != 'custom':
+        if '{text}' not in user:
             raise ValueError(f'「{CONTENT_TYPES[content_type]}」的用户提示词必须包含 {{text}} 占位符')
-        if content_type == 'custom' and '{text}' not in user:
-            raise ValueError('「自定义生成」的用户提示词必须包含 {text} 占位符')
 
         stored[content_type] = {
             'system': system,

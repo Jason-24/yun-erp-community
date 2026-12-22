@@ -3,12 +3,12 @@
     <div class="erp-card">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px">
         <div>
-          <strong style="font-size: 14px">AI 模型提供商配置</strong>
+          <strong style="font-size: 14px">{{ t('AI 模型提供商配置') }}</strong>
           <span style="margin-left: 10px; font-size: 12px; color: var(--erp-text-muted)">
-            当前生效：<strong>{{ activeProvider || '未选择' }}</strong>
+            {{ t('当前生效：') }}<strong>{{ activeProvider || t('未选择') }}</strong>
           </span>
         </div>
-        <el-button size="small" :icon="Refresh" @click="loadAll">刷新</el-button>
+        <el-button size="small" :icon="Refresh" @click="loadAll(false)">{{ t('刷新') }}</el-button>
       </div>
 
       <div class="provider-grid">
@@ -20,24 +20,24 @@
         >
           <div class="provider-head">
             <div>
-              <strong>{{ p.name || p.key }}</strong>
-              <div class="provider-desc">{{ p.description || p.base_url }}</div>
+              <strong>{{ t(p.name) || p.key }}</strong>
+              <div class="provider-desc">{{ t(p.description) || p.base_url }}</div>
             </div>
-            <el-tag v-if="activeProvider === p.key" type="success" size="small">当前使用</el-tag>
-            <el-tag v-else-if="p.has_api_key || p.api_key" type="info" size="small">已配置</el-tag>
-            <el-tag v-else type="warning" size="small" effect="plain">未配置</el-tag>
+            <el-tag v-if="activeProvider === p.key" type="success" size="small">{{ t('当前使用') }}</el-tag>
+            <el-tag v-else-if="p.has_key" type="info" size="small">{{ t('已配置') }}</el-tag>
+            <el-tag v-else type="warning" size="small" effect="plain">{{ t('未配置') }}</el-tag>
           </div>
           <div class="provider-meta mono">Model: {{ p.model || '-' }}</div>
           <div class="provider-actions">
-            <el-button size="small" type="primary" plain @click="openEdit(p)">配置密钥</el-button>
+            <el-button size="small" type="primary" plain @click="openEdit(p)">{{ t('配置密钥') }}</el-button>
             <el-button
-              v-if="activeProvider !== p.key"
+              v-if="activeProvider !== p.key && p.has_key && p.model && p.base_url"
               size="small"
               type="success"
               plain
               @click="activateProvider(p.key)"
             >
-              设为默认
+              {{ t('设为默认') }}
             </el-button>
           </div>
         </div>
@@ -46,55 +46,73 @@
 
     <!-- Prompt Templates Card -->
     <div class="erp-card">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px">
-        <strong style="font-size: 14px">AI 提示词模板管理</strong>
-        <div style="display: flex; gap: 8px">
-          <el-button size="small" @click="resetPrompts">恢复默认提示词</el-button>
-          <el-button size="small" type="primary" :loading="savingPrompts" @click="savePrompts">保存全部提示词</el-button>
+      <div class="prompt-actions">
+        <strong style="font-size: 14px">{{ t('AI 提示词模板管理') }}</strong>
+        <div class="prompt-buttons">
+          <el-button size="small" :disabled="!prompts[activePromptKey] || savingPrompts" @click="resetPrompt">{{ t('重置当前模板') }}</el-button>
+          <el-button size="small" type="primary" :loading="savingPrompts" :disabled="!prompts[activePromptKey]" @click="savePrompts">{{ t('保存全部提示词') }}</el-button>
         </div>
       </div>
       <el-tabs v-model="activePromptKey">
-        <el-tab-pane v-for="(label, key) in contentTypes" :key="key" :label="label" :name="String(key)">
-          <el-form v-if="prompts[key]" label-width="100px" size="small">
-            <el-form-item label="系统提示词">
+        <el-tab-pane v-for="(label, key) in contentTypes" :key="key" :label="t(label)" :name="String(key)">
+          <el-form v-if="prompts[key]" label-position="top" size="small" :disabled="savingPrompts">
+            <el-form-item :label="t('使用自定义模板')">
+              <el-switch v-model="prompts[key].enabled" />
+              <span class="prompt-hint">{{ t('关闭后使用内置模板，保留已编辑的内容') }}</span>
+            </el-form-item>
+            <el-form-item :label="t('系统提示词')">
               <el-input v-model="prompts[key].system" type="textarea" :rows="3" />
             </el-form-item>
-            <el-form-item label="用户提示词">
+            <el-form-item :label="t('用户提示词')">
               <el-input v-model="prompts[key].user" type="textarea" :rows="4" />
               <div style="font-size: 11.5px; color: var(--erp-text-muted); margin-top: 4px">
-                可用占位符：<code>{text}</code>（必填）、<code>{platform}</code>、<code>{language}</code>、<code>{lang_name}</code>
+                {{ t('可用占位符：') }}<code>{text}</code>{{ t('（必填）、') }}<code>{platform}</code>、<code>{language}</code>、<code>{lang_name}</code>
               </div>
             </el-form-item>
           </el-form>
         </el-tab-pane>
       </el-tabs>
+      <el-button :disabled="!prompts[activePromptKey]" @click="openPreview">{{ t('本地预览') }}</el-button>
     </div>
 
+    <el-dialog v-model="previewVisible" :title="t('本地预览')" width="min(640px, 95vw)">
+      <p>{{ t('只替换模板变量，不调用 AI 服务') }}</p>
+      <AiLanguageSelect v-model="previewLanguage" />
+      <el-input v-model="sampleText" type="textarea" :rows="3" :placeholder="t('输入一段示例商品资料')" class="sample" />
+      <el-button :loading="previewing" @click="previewPrompt">{{ t('预览提示词') }}</el-button>
+      <template v-if="preview">
+        <h4>{{ t('系统提示词') }}</h4><pre>{{ preview.system }}</pre>
+        <h4>{{ t('用户提示词') }}</h4><pre>{{ preview.user }}</pre>
+      </template>
+    </el-dialog>
+
     <!-- Edit Provider Dialog -->
-    <el-dialog v-model="editVisible" :title="`配置 ${editForm.name || editForm.key}`" width="500px">
-      <el-form :model="editForm" label-width="95px" size="small">
+    <el-dialog v-model="editVisible" :title="t('配置 {name}', { name: t(editForm.name) || editForm.key })" width="min(500px, 95vw)" @closed="editForm.api_key = ''">
+      <el-form :model="editForm" label-position="top" size="small">
         <el-form-item label="API Base URL" required>
           <el-input v-model="editForm.base_url" />
         </el-form-item>
-        <el-form-item label="模型名称" required>
+        <el-form-item :label="t('模型名称')" required>
           <el-input v-model="editForm.model" />
         </el-form-item>
         <el-form-item label="API Key">
-          <el-input v-model="editForm.api_key" type="password" show-password placeholder="留空表示保持原有密钥不变" />
+          <el-input v-model="editForm.api_key" type="password" show-password :placeholder="t('留空表示保持原有密钥不变')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button :loading="testing" @click="testConnection">测试连接</el-button>
-        <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" :loading="savingProvider" @click="saveProvider">保存配置</el-button>
+        <el-button :loading="testing" :disabled="savingProvider" @click="testConnection">{{ t('测试连接') }}</el-button>
+        <el-button @click="editVisible = false">{{ t('取消') }}</el-button>
+        <el-button type="primary" :loading="savingProvider" :disabled="testing" @click="saveProvider">{{ t('保存配置') }}</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { t } from '@/i18n'
+import AiLanguageSelect from '@/components/AiLanguageSelect.vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { erpApi } from '@/api/erp'
 
@@ -124,20 +142,21 @@ const mergedProviders = computed(() => {
   return Array.from(map.values())
 })
 
-async function loadAll() {
+async function loadAll(includePrompts = true) {
   loading.value = true
   try {
     const [mRes, pRes, prRes] = await Promise.all([
       erpApi.getAIModels(),
       erpApi.getAIModelPresets(),
-      erpApi.getAiPrompts(),
+      includePrompts ? erpApi.getAiPrompts() : null,
     ])
     if (mRes.code === 200 && mRes.data) {
       activeProvider.value = mRes.data.active_provider || ''
       savedProviders.value = mRes.data.providers || {}
     }
     if (pRes.code === 200) presets.value = pRes.data || []
-    if (prRes.code === 200 && prRes.data) {
+    if (prRes && prRes.code !== 200) ElMessage.error(prRes.msg)
+    if (prRes?.code === 200 && prRes.data) {
       contentTypes.value = prRes.data.contentTypes || {}
       const pr = prRes.data.prompts || {}
       Object.keys(pr).forEach((k) => {
@@ -160,7 +179,20 @@ function openEdit(p: any) {
   editVisible.value = true
 }
 
+function checkProvider() {
+  if (!editForm.model.trim() || !editForm.base_url.trim()) {
+    ElMessage.warning(t('请填写服务地址和模型名称'))
+    return false
+  }
+  if (!editForm.api_key.trim() && !savedProviders.value[editForm.key]?.has_key) {
+    ElMessage.warning(t('API Key 未配置'))
+    return false
+  }
+  return true
+}
+
 async function testConnection() {
+  if (testing.value || savingProvider.value || !checkProvider()) return
   testing.value = true
   try {
     const res = await erpApi.testAIModelConnection({
@@ -169,25 +201,26 @@ async function testConnection() {
       model: editForm.model,
       api_key: editForm.api_key || undefined,
     })
-    if (res.code === 200) ElMessage.success(res.msg || '连接测试成功')
-    else ElMessage.error(res.msg || '连接失败')
+    if (res.code === 200) ElMessage.success(t('连接测试成功') + ' · ' + res.data.latency_ms + ' ms')
+    else ElMessage.error(res.msg || t('连接失败'))
   } finally {
     testing.value = false
   }
 }
 
 async function saveProvider() {
+  if (testing.value || savingProvider.value || !checkProvider()) return
   savingProvider.value = true
   try {
-    const payload: any = { name: editForm.name, base_url: editForm.base_url, model: editForm.model }
+    const payload: any = { name: editForm.name, base_url: editForm.base_url, model: editForm.model, enabled: true }
     if (editForm.api_key.trim()) payload.api_key = editForm.api_key.trim()
     const res = await erpApi.updateAIModel(editForm.key, payload)
     if (res.code === 200) {
-      ElMessage.success('模型配置已保存')
+      ElMessage.success(t('模型配置已保存'))
       editVisible.value = false
-      loadAll()
+      loadAll(false)
     } else {
-      ElMessage.error(res.msg || '保存失败')
+      ElMessage.error(res.msg || t('保存失败'))
     }
   } finally {
     savingProvider.value = false
@@ -197,10 +230,10 @@ async function saveProvider() {
 async function activateProvider(key: string) {
   const res = await erpApi.setActiveAIModel(key)
   if (res.code === 200) {
-    ElMessage.success(`已切换默认 AI 模型为 ${key}`)
-    loadAll()
+    ElMessage.success(t('已切换默认 AI 模型为 {key}', { key }))
+    loadAll(false)
   } else {
-    ElMessage.error(res.msg || '切换失败')
+    ElMessage.error(res.msg || t('切换失败'))
   }
 }
 
@@ -208,28 +241,73 @@ async function savePrompts() {
   savingPrompts.value = true
   try {
     const res = await erpApi.updateAiPrompts(prompts)
-    if (res.code === 200) ElMessage.success('提示词已保存')
-    else ElMessage.error(res.msg || '保存失败')
+    if (res.code === 200) ElMessage.success(t('提示词已保存'))
+    else ElMessage.error(res.msg || t('保存失败'))
   } finally {
     savingPrompts.value = false
   }
 }
 
-async function resetPrompts() {
-  const res = await erpApi.resetAiPrompts()
-  if (res.code === 200) {
-    ElMessage.success('已恢复默认提示词')
-    loadAll()
+async function resetPrompt() {
+  const type = activePromptKey.value
+  const confirmed = await ElMessageBox.confirm(
+    t('将恢复当前类型的内置模板并立即保存，其他类型不受影响。'), t('重置当前模板')
+  ).catch(() => false)
+  if (!confirmed) return
+  savingPrompts.value = true
+  try {
+    const res = await erpApi.resetAiPrompts(type)
+    if (res.code !== 200) return ElMessage.error(res.msg)
+    prompts[type] = res.data.prompts[type]
+    ElMessage.success(t('已恢复默认提示词'))
+  } finally {
+    savingPrompts.value = false
   }
 }
 
-onMounted(loadAll)
+const previewVisible = ref(false)
+const previewLanguage = ref('ru')
+const sampleText = ref('')
+const previewing = ref(false)
+const preview = ref<{ system: string; user: string }>()
+watch([sampleText, previewLanguage], () => { preview.value = undefined })
+
+function openPreview() {
+  preview.value = undefined
+  previewVisible.value = true
+  previewPrompt()
+}
+async function previewPrompt() {
+  const contentType = activePromptKey.value
+  const { system, user, enabled } = prompts[contentType]
+  const sample = sampleText.value.trim() || t('示例商品：不锈钢保温杯，容量 500 ml')
+  const language = previewLanguage.value
+  previewing.value = true
+  try {
+    const res = await erpApi.previewAiPrompt({ contentType, system, user, enabled, sampleText: sample, language })
+    if (res.code !== 200) return ElMessage.error(res.msg)
+    if (language === previewLanguage.value && (sampleText.value.trim() || t('示例商品：不锈钢保温杯，容量 500 ml')) === sample) {
+      preview.value = res.data
+    }
+  } finally {
+    previewing.value = false
+  }
+}
+
+onMounted(() => loadAll())
 </script>
 
 <style scoped>
+.prompt-actions, .prompt-buttons, .provider-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.prompt-actions { justify-content:space-between; margin-bottom:10px; }
+.prompt-buttons .el-button, .provider-actions .el-button { margin:0; }
+.provider-card { overflow-wrap:anywhere; }
+.prompt-hint { font-size:12px; color:var(--erp-text-secondary); margin-left:8px; }
+.sample { margin:12px 0; }
+pre { background:var(--erp-surface-subtle); padding:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .provider-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
   gap: 10px;
 }
 
@@ -266,8 +344,4 @@ onMounted(loadAll)
   color: var(--erp-text-secondary);
 }
 
-.provider-actions {
-  display: flex;
-  gap: 8px;
-}
 </style>

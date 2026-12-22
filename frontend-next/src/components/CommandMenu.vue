@@ -1,14 +1,14 @@
 <template>
-  <dialog ref="dialog" aria-label="搜索与快捷操作" class="command" @click.self="close" @close="query = ''">
+  <dialog ref="dialog" :aria-label="t('搜索与快捷操作')" class="command" @click.self="close" @close="query = ''">
     <div>
       <div class="erp-global-search">
         <el-icon><Search /></el-icon>
-        <input ref="input" v-model="query" placeholder="搜索商品、SKU、页面或操作…" aria-label="搜索商品或跳转页面"
+        <input ref="input" v-model="query" :placeholder="t('搜索商品、SKU、页面或操作…')" :aria-label="t('搜索商品或跳转页面')"
           autocomplete="off" role="combobox" aria-expanded="true" aria-controls="command-list"
           :aria-activedescendant="'command-' + current" @keydown="handleKey" />
-        <button class="escape" type="button" aria-label="关闭搜索" @click="close">Esc</button>
+        <button class="escape" type="button" :aria-label="t('关闭搜索')" @click="close">Esc</button>
       </div>
-      <div id="command-list" role="listbox" aria-label="快捷操作">
+      <div id="command-list" role="listbox" :aria-label="t('快捷操作')">
         <template v-for="(entry, i) in matches" :key="entry.key">
           <p v-if="matches[i-1]?.group !== entry.group" role="presentation">{{ entry.group }}</p>
           <button :id="'command-' + i" :aria-selected="i === current" role="option" type="button"
@@ -20,12 +20,13 @@
           </button>
         </template>
       </div>
-      <footer><kbd>↑</kbd><kbd>↓</kbd> 选择 <kbd>Enter</kbd> 打开 <kbd>Esc</kbd> 关闭</footer>
+      <footer><kbd>↑</kbd><kbd>↓</kbd> {{ t('选择') }} <kbd>Enter</kbd> {{ t('打开') }} <kbd>Esc</kbd> {{ t('关闭') }}</footer>
     </div>
   </dialog>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, nextTick, ref, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Bell, Moon, Search, Sunny } from '@element-plus/icons-vue'
@@ -59,13 +60,13 @@ const matches = computed<Entry[]>(() => {
   const term = query.value.trim()
   const needle = term.toLocaleLowerCase()
   const actions: Entry[] = [
-    { key:'theme', label:store.darkMode ? '切换亮色模式' : '切换暗色模式',
-      icon:store.darkMode ? Sunny : Moon, group:'快捷操作', hint:'外观', run:() => store.toggleTheme() },
-    { key:'notices', label:'系统公告', icon:Bell, group:'快捷操作', hint:'通知', run:() => emit('notices') },
+    { key:'theme', label:store.darkMode ? t('切换亮色模式') : t('切换暗色模式'),
+      icon:store.darkMode ? Sunny : Moon, group:t('快捷操作'), hint:t('外观'), run:() => store.toggleTheme() },
+    { key:'notices', label:t('系统公告'), icon:Bell, group:t('快捷操作'), hint:t('通知'), run:() => emit('notices') },
   ]
   const navigation = props.pages.map(p => ({
-    key:p.path, label:p.label, icon:p.icon, hint:p.path === route.path ? '当前页面' : '',
-    group:'前往页面', run:() => router.push(p.path),
+    key:p.path, label:t(p.label), icon:p.icon, hint:p.path === route.path ? t('当前页面') : '',
+    group:t('前往页面'), run:() => router.push(p.path),
   }))
   const results: Entry[] = [...actions, ...navigation].filter(item =>
     item.label.toLocaleLowerCase().includes(needle) || item.key.includes(needle))
@@ -74,7 +75,7 @@ const matches = computed<Entry[]>(() => {
   const search = props.pages.filter(p => ['/collect','/online-products','/publish'].includes(p.path))
     .sort((a,b) => Number(b.path === target) - Number(a.path === target))
     .map(p => ({
-      key:'search' + p.path, group:'搜索业务数据', label:'搜索 “' + term + '”', hint:p.label, icon:Search,
+      key:'search' + p.path, group:t('搜索业务数据'), label:t('搜索 “{term}”', { term }), hint:t(p.label), icon:Search,
       run:() => router.push({ path:p.path, query:{ keyword:term, _t:String(Date.now()) } }),
     }))
   return [...results, ...search]

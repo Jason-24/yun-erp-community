@@ -3,11 +3,11 @@
     <div class="erp-card erp-card--table">
       <div class="erp-toolbar">
         <div class="erp-toolbar-left">
-          <strong style="font-size: 14px">Ozon 类目佣金表</strong>
+          <strong style="font-size: 14px">{{ t('Ozon 类目佣金表') }}</strong>
           <el-select
             v-if="versions.length"
             v-model="query.versionId"
-            placeholder="选择佣金版本"
+            :placeholder="t('选择佣金版本')"
             style="width: 210px"
             @change="handleSearch"
           >
@@ -20,18 +20,18 @@
           </el-select>
           <el-input
             v-model="query.keyword"
-            placeholder="搜索类目 / 商品类型名称"
+            :placeholder="t('搜索类目 / 商品类型名称')"
             clearable
             style="width: 240px"
             @keyup.enter="handleSearch"
             @clear="handleSearch"
           />
-          <el-button type="primary" plain @click="handleSearch">查询</el-button>
+          <el-button type="primary" plain @click="handleSearch">{{ t('查询') }}</el-button>
         </div>
 
         <div class="erp-toolbar-right">
           <label class="el-button el-button--primary el-button--small" style="cursor: pointer">
-            导入官方佣金 Excel
+            {{ t('导入官方佣金 Excel') }}
             <input type="file" accept=".xlsx,.xls,.csv" style="display: none" @change="handleImport" />
           </label>
         </div>
@@ -39,21 +39,21 @@
 
       <div class="erp-table-wrap" v-loading="loading">
         <el-table :data="rows" border stripe height="100%">
-          <el-table-column prop="category" label="一级/二级类目" min-width="200" />
-          <el-table-column prop="type_name" label="商品类型" min-width="200">
+          <el-table-column prop="category" :label="t('一级/二级类目')" min-width="200" />
+          <el-table-column prop="type_name" :label="t('商品类型')" min-width="200">
             <template #default="{ row }">{{ row.type_name || row.product_type || row.name || '-' }}</template>
           </el-table-column>
-          <el-table-column label="FBO 佣金" width="110" align="right">
+          <el-table-column :label="t('FBO 佣金')" width="110" align="right">
             <template #default="{ row }">
               <span class="mono">{{ formatPct(row.fbo_rate ?? row.fbo) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="FBS 佣金" width="110" align="right">
+          <el-table-column :label="t('FBS 佣金')" width="110" align="right">
             <template #default="{ row }">
               <span class="mono">{{ formatPct(row.fbs_rate ?? row.fbs) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="rFBS 佣金" width="110" align="right">
+          <el-table-column :label="t('rFBS 佣金')" width="110" align="right">
             <template #default="{ row }">
               <span class="mono">{{ formatPct(row.rfbs_rate ?? row.rfbs) }}</span>
             </template>
@@ -62,7 +62,7 @@
       </div>
 
       <div class="erp-pagination">
-        <span style="font-size: 12px; color: var(--erp-text-muted)">共 {{ total }} 条佣金规则</span>
+        <span style="font-size: 12px; color: var(--erp-text-muted)">{{ t('共 {total} 条佣金规则', { total }) }}</span>
         <el-pagination
           v-model:current-page="query.page"
           v-model:page-size="query.pageSize"
@@ -79,6 +79,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { erpApi } from '@/api/erp'
@@ -141,11 +142,11 @@ async function handleImport(e: Event) {
   try {
     const res = await erpApi.importCommissions(file)
     if (res.code === 200) {
-      ElMessage.success('佣金表导入成功')
+      ElMessage.success(t('佣金表导入成功'))
       await loadVersions()
       await loadList()
     } else {
-      ElMessage.error(res.msg || '导入失败')
+      ElMessage.error(res.msg || t('导入失败'))
     }
   } finally {
     loading.value = false

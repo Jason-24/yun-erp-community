@@ -337,6 +337,17 @@ def _mask_key(key):
     return key[:4] + '****' + key[-4:]
 
 
+def provider_http_error(status):
+    """Return a useful error without echoing the provider's request or credentials."""
+    if status in (401, 403):
+        return 'AI 服务拒绝访问，请检查密钥及模型权限'
+    if status == 429:
+        return 'AI 服务限流或额度不足，请稍后重试'
+    if status in (400, 404, 422):
+        return 'AI 服务不支持当前请求，请检查接口地址、模型名称和参数'
+    return f'AI API HTTP {status}'
+
+
 def test_provider_connection(provider_key, api_key=None, base_url=None, model=None):
     """测试 AI 提供商连接
 
@@ -353,18 +364,13 @@ def test_provider_connection(provider_key, api_key=None, base_url=None, model=No
     import urllib.error
     import time
 
-    # 获取配置
-    if api_key and base_url and model:
-        # 直接使用传入的临时配置测试
-        use_key = api_key
-        use_url = base_url.rstrip('/')
-        use_model = model
-    else:
-        config = _load_config()
-        provider = config.get('providers', {}).get(provider_key, {})
-        use_key = api_key or decrypt_secret(provider.get('api_key', ''))
-        use_url = (base_url or provider.get('base_url', '')).rstrip('/')
-        use_model = model or provider.get('model', '')
+    provider = _load_config().get('providers', {}).get(provider_key, {})
+    saved_url = (provider.get('base_url') or '').rstrip('/')
+    use_url = _normalize_base_url(base_url or saved_url)
+    if not api_key and provider.get('api_key') and use_url != saved_url:
+        raise ValueError('修改 Base URL 时必须同时重新填写 API Key')
+    use_key = api_key or decrypt_secret(provider.get('api_key', ''))
+    use_model = model or provider.get('model', '')
 
     if not use_key:
         return {'success': False, 'message': 'API Key 未配置', 'latency_ms': 0}
@@ -392,36 +398,16 @@ def test_provider_connection(provider_key, api_key=None, base_url=None, model=No
             result = json.loads(resp.read().decode('utf-8'))
             latency = int((time.time() - start_time) * 1000)
             # 提取返回内容
-            content = result.get('choices', [{}])[0].get('message', {}).get('content', '')
-            return {
-                'success': True,
-                'message': f'连接成功，模型返回: "{content[:50]}"',
-                'latency_ms': latency,
-                'model': result.get('model', use_model),
-            }
-    except urllib.error.HTTPError as e:
-        latency = int((time.time() - start_time) * 1000)
-        error_body = ''
-        try:
-            error_body = e.read().decode('utf-8', errors='replace')[:300]
-        except Exception:
-            pass
-        return {
-            'success': False,
-            'message': f'HTTP {e.code}: {error_body or e.reason}',
-            'latency_ms': latency,
-        }
-    except urllib.error.URLError as e:
-        latency = int((time.time() - start_time) * 1000)
-        return {
-            'success': False,
-            'message': f'连接失败: {str(e.reason)}',
-            'latency_ms': latency,
-        }
-    except Exception as e:
-        latency = int((time.time() - start_time) * 1000)
-        return {
-            'success': False,
-            'message': f'测试失败: {str(e)}',
-            'latency_ms': latency,
-        }
+            choices = result.get('choices') or []
+            content = (choices[0].get('message') or {}).get('content') if choices else None
+            if not isinstance(content, str) or not content.strip():
+                return {'success': False, 'message': 'AI 未返回有效内容', 'latency_ms': latency}
+            return {'success': True, 'message': '连接测试成功', 'latency_ms': latency,
+                    'model': result.get('model', use_model)}
+    except urllib.error.HTTPError as exc:
+        message = provider_http_error(exc.code)
+    except OSError:
+        message = 'AI 服务连接失败或超时，请稍后重试'
+    except (ValueError, TypeError, KeyError, AttributeError, IndexError):
+        message = 'AI 服务返回了无法解析的响应'
+    return {'success': False, 'message': message, 'latency_ms': int((time.time() - start_time) * 1000)}

@@ -64,6 +64,14 @@ class CollectionOptionsTests(unittest.TestCase):
         self.assertTrue(all(row['description_category_id'] == 200 for row in rows))
         self.assertTrue(all(row['parent_category_name'] == '收纳用品' for row in rows))
 
+    def test_missing_category_waits_for_editor_without_sending_title_to_ai(self):
+        response = self.collect(category='')
+        self.assertEqual(200, response.status_code)
+        match = response.json['data']['categoryMatch']
+        self.assertFalse(match['matched'])
+        self.assertIn('缺少货源类目', match['reason'])
+        self.matcher.assert_not_called()
+
     def test_note_and_manual_category_persist_without_auto_matching(self):
         response = self.collect(collectionOptions=self.options('  主推粉色\n先拿样  '))
         self.assertEqual(200, response.status_code)

@@ -89,10 +89,20 @@ def run(page):
         page.evaluate('p => { location.hash = p }', path)
         page.wait_for_load_state('networkidle')
 
+    def switch_language(name, code):
+        page.locator('.language-switch').click()
+        page.get_by_role('menuitem', name=name, exact=True).click()
+        expect(page.locator('html')).to_have_attribute('lang', code)
+
     page.goto(ORIGIN + '/#/home')
     expect(page.locator('.quick-grid')).to_be_visible()
     visit('/collect')
     expect(page.locator('.erp-prod-title')).to_have_text('Cup')
+    switch_language('English', 'en')
+    expect(page.locator('.erp-tag-tab.is-active')).to_contain_text('Collected products')
+    expect(page.locator('.el-pagination')).to_contain_text('Go to')
+    expect(page.locator('.erp-prod-title')).to_have_text('Cup')
+    switch_language('简体中文', 'zh-CN')
     visit('/publish')
     expect(page.get_by_text('刷新列表', exact=True)).to_be_visible()
     visit('/online-products')
@@ -123,6 +133,14 @@ def run(page):
     expect(page.locator('.editor-head-title')).to_have_text('Cup')
     expect(page.locator('.sku-cover-box')).to_have_count(0)
     page.locator('.title-input-row input').fill('Updated')
+    switch_language('Русский', 'ru')
+    expect(page.locator('.erp-tag-tab.is-active')).to_contain_text('Изменить · Cup')
+    expect(page.get_by_role('button', name='В черновик', exact=True)).to_be_visible()
+    expect(page.locator('.title-input-row input')).to_have_value('Updated')
+    expect(page.locator('.erp-tag-dirty-dot')).to_be_visible()
+    switch_language('简体中文', 'zh-CN')
+    assert calls['/api/products/A'] == 1
+    assert not writes
     with page.expect_response(lambda res: urlsplit(res.url).path == '/api/user/info'):
         page.get_by_role('button', name='选择类目', exact=True).click()
     expect(page.get_by_text('未配置 Ozon API 凭证', exact=True)).to_be_visible()
@@ -178,6 +196,14 @@ def run(page):
     page.get_by_role('button', name='刷新列表', exact=True).click()
     expect(page.get_by_text('会话已过期，请重新登录', exact=True)).to_be_visible()
     expect(page.get_by_text('登录工作台', exact=True)).to_be_visible()
+    page.get_by_label('账号', exact=True).fill('test-user')
+    switch_language('English', 'en')
+    expect(page.get_by_label('Username', exact=True)).to_have_value('test-user')
+    page.reload()
+    expect(page.get_by_role('heading', name='Sign in to your workspace')).to_be_visible()
+    page.evaluate("localStorage.setItem('yunerp_next_locale', 'unsupported')")
+    page.reload()
+    expect(page.get_by_role('heading', name='登录工作台')).to_be_visible()
     assert not errors, errors
 
 

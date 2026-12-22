@@ -3,45 +3,45 @@
     <div class="erp-card erp-card--table">
       <div class="erp-toolbar">
         <div class="erp-toolbar-left">
-          <strong style="font-size: 14px">Ozon 店铺列表</strong>
-          <el-input v-model="keyword" placeholder="搜索店铺别名 / Client ID" clearable style="width: 220px" />
+          <strong style="font-size: 14px">{{ t('Ozon 店铺列表') }}</strong>
+          <el-input v-model="keyword" :placeholder="t('搜索店铺别名 / Client ID')" clearable style="width: 220px" />
         </div>
         <div class="erp-toolbar-right">
-          <el-button :icon="Refresh" @click="loadStores">刷新</el-button>
-          <el-button v-if="session.canManage" type="primary" :icon="Plus" @click="openDialog()">添加店铺</el-button>
+          <el-button :icon="Refresh" @click="loadStores">{{ t('刷新') }}</el-button>
+          <el-button v-if="session.canManage" type="primary" :icon="Plus" @click="openDialog()">{{ t('添加店铺') }}</el-button>
         </div>
       </div>
 
       <div class="erp-table-wrap" v-loading="loading">
         <el-table :data="filteredStores" border stripe height="100%">
-          <el-table-column prop="alias" label="店铺别名" min-width="160" />
-          <el-table-column prop="store_id" label="Client-Id / 店铺 ID" width="160">
+          <el-table-column prop="alias" :label="t('店铺别名')" min-width="160" />
+          <el-table-column prop="store_id" :label="t('Client-Id / 店铺 ID')" width="160">
             <template #default="{ row }">
               <span class="mono">{{ row.store_id }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="currency" label="结算币种" width="100" align="center">
+          <el-table-column prop="currency" :label="t('结算币种')" width="100" align="center">
             <template #default="{ row }">
               <el-tag size="small" effect="plain">{{ row.currency || 'CNY' }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="store_group" label="分组" width="130">
-            <template #default="{ row }">{{ row.storeGroup || row.store_group || '未分组' }}</template>
+          <el-table-column prop="store_group" :label="t('分组')" width="130">
+            <template #default="{ row }">{{ row.storeGroup || row.store_group || t('未分组') }}</template>
           </el-table-column>
-          <el-table-column label="授权状态" width="110" align="center">
+          <el-table-column :label="t('授权状态')" width="110" align="center">
             <template #default="{ row }">
               <el-tag :type="(row.authStatus || row.auth_status) === 'active' ? 'success' : 'danger'" size="small">
-                {{ (row.authStatus || row.auth_status) === 'active' ? '已授权' : '未授权/异常' }}
+                {{ (row.authStatus || row.auth_status) === 'active' ? t('已授权') : t('未授权/异常') }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column v-if="session.canManage" label="操作" width="200" fixed="right" align="center">
+          <el-table-column v-if="session.canManage" :label="t('操作')" width="200" fixed="right" align="center">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openDialog(row)">编辑</el-button>
-              <el-button link type="success" @click="refreshAuth(row.id)">验权</el-button>
-              <el-popconfirm title="确定删除该店铺？" @confirm="deleteStore(row.id)">
+              <el-button link type="primary" @click="openDialog(row)">{{ t('编辑') }}</el-button>
+              <el-button link type="success" @click="refreshAuth(row.id)">{{ t('验权') }}</el-button>
+              <el-popconfirm :title="t('确定删除该店铺？')" @confirm="deleteStore(row.id)">
                 <template #reference>
-                  <el-button link type="danger">删除</el-button>
+                  <el-button link type="danger">{{ t('删除') }}</el-button>
                 </template>
               </el-popconfirm>
             </template>
@@ -50,37 +50,38 @@
       </div>
     </div>
 
-    <el-dialog v-if="session.canManage" v-model="dialogVisible" :title="form.id ? '编辑店铺' : '添加 Ozon 店铺'" width="480px">
+    <el-dialog v-if="session.canManage" v-model="dialogVisible" :title="form.id ? t('编辑店铺') : t('添加 Ozon 店铺')" width="480px">
       <el-form :model="form" label-width="100px">
-        <el-form-item label="店铺别名" required>
-          <el-input v-model="form.alias" placeholder="如：Ozon 跨境主店" />
+        <el-form-item :label="t('店铺别名')" required>
+          <el-input v-model="form.alias" :placeholder="t('如：Ozon 跨境主店')" />
         </el-form-item>
         <el-form-item label="Client-Id" required>
-          <el-input v-model="form.clientId" placeholder="Ozon Seller 后台 Client-Id" />
+          <el-input v-model="form.clientId" :placeholder="t('Ozon Seller 后台 Client-Id')" />
         </el-form-item>
         <el-form-item label="Api-Key" :required="!form.id">
-          <el-input v-model="form.apiKey" type="password" show-password placeholder="留空表示不修改已有密钥" />
+          <el-input v-model="form.apiKey" type="password" show-password :placeholder="t('留空表示不修改已有密钥')" />
         </el-form-item>
-        <el-form-item label="合同币种">
+        <el-form-item :label="t('合同币种')">
           <el-select v-model="form.currency" style="width: 100%">
-            <el-option label="CNY（人民币 - 跨境店）" value="CNY" />
-            <el-option label="RUB（卢布 - 俄罗斯本地店）" value="RUB" />
-            <el-option label="USD（美元）" value="USD" />
+            <el-option :label="t('CNY（人民币 - 跨境店）')" value="CNY" />
+            <el-option :label="t('RUB（卢布 - 俄罗斯本地店）')" value="RUB" />
+            <el-option :label="t('USD（美元）')" value="USD" />
           </el-select>
         </el-form-item>
-        <el-form-item label="分组">
-          <el-input v-model="form.group" placeholder="如：主力店" />
+        <el-form-item :label="t('分组')">
+          <el-input v-model="form.group" :placeholder="t('如：主力店')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveStore">保存</el-button>
+        <el-button @click="dialogVisible = false">{{ t('取消') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="saveStore">{{ t('保存') }}</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
@@ -142,7 +143,7 @@ function openDialog(row?: any) {
 
 async function saveStore() {
   if (!form.alias.trim() || !form.clientId.trim()) {
-    ElMessage.warning('请填写店铺别名与 Client-Id')
+    ElMessage.warning(t('请填写店铺别名与 Client-Id'))
     return
   }
   saving.value = true
@@ -159,11 +160,11 @@ async function saveStore() {
       ? await erpApi.updateStore(form.id, payload)
       : await erpApi.createStore(payload)
     if (res.code === 200) {
-      ElMessage.success('店铺已保存')
+      ElMessage.success(t('店铺已保存'))
       dialogVisible.value = false
       loadStores()
     } else {
-      ElMessage.error(res.msg || '保存失败')
+      ElMessage.error(res.msg || t('保存失败'))
     }
   } finally {
     saving.value = false
@@ -173,20 +174,20 @@ async function saveStore() {
 async function refreshAuth(id: number) {
   const res = await erpApi.refreshStoreAuth(id)
   if (res.code === 200) {
-    ElMessage.success('授权验证通过')
+    ElMessage.success(t('授权验证通过'))
     loadStores()
   } else {
-    ElMessage.error(res.msg || '授权验证失败')
+    ElMessage.error(res.msg || t('授权验证失败'))
   }
 }
 
 async function deleteStore(id: number) {
   const res = await erpApi.deleteStore(id)
   if (res.code === 200) {
-    ElMessage.success('店铺已删除')
+    ElMessage.success(t('店铺已删除'))
     loadStores()
   } else {
-    ElMessage.error(res.msg || '删除失败')
+    ElMessage.error(res.msg || t('删除失败'))
   }
 }
 

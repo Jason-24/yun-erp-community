@@ -334,13 +334,15 @@ def ai_match_category_endpoint():
     from services.ai_category_matcher import ai_match_category
 
     body = request.get_json(silent=True) or {}
-    source_category = body.get('category', '')
-    description = body.get('description', '')
+    if not isinstance(body, dict) or not all(isinstance(body.get(k, ''), str) for k in ('category', 'description')):
+        return error_response('AI 请求参数格式不正确', 400)
+    source_category = body.get('category', '').strip()
+    description = body.get('description', '').strip()
 
     if not source_category:
         return error_response(msg='缺少 category 参数（不再从标题推断类目）', code=400)
 
-    result = ai_match_category(source_category, '', description)
+    result = ai_match_category(source_category, '', description, use_cache=False)
     return success_response(data=result, msg='AI匹配成功' if result.get('matched') else 'AI匹配未成功')
 
 

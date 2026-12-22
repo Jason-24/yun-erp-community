@@ -1,7 +1,7 @@
 <template>
   <el-drawer
     :model-value="modelValue"
-    title="选择 Ozon 商品类目"
+    :title="t('选择 Ozon 商品类目')"
     size="620px"
     @update:model-value="$emit('update:modelValue', $event)"
   >
@@ -9,23 +9,23 @@
       <div class="cat-search-bar">
         <el-input
           v-model="keyword"
-          placeholder="搜索一级 / 二级 / 三级类目名称（支持中俄文）"
+          :placeholder="t('搜索一级 / 二级 / 三级类目名称（支持中俄文）')"
           clearable
         >
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-button @click="loadTree(true)">刷新类目树</el-button>
+        <el-button @click="loadTree(true)">{{ t('刷新类目树') }}</el-button>
       </div>
 
       <el-alert v-if="loadError" :title="loadError" type="warning" :closable="false" show-icon>
         <template v-if="credentialsRequired && session.canManage" #default>
-          <el-button link type="primary" @click="openStores">前往店铺管理</el-button>
+          <el-button link type="primary" @click="openStores">{{ t('前往店铺管理') }}</el-button>
         </template>
       </el-alert>
 
       <!-- Flat search results when typing keyword -->
       <div v-if="keyword.trim() && (tree.length || !loadError)" class="cat-flat-list">
-        <el-empty v-if="!filteredFlat.length" description="未找到匹配类目" :image-size="60" />
+        <el-empty v-if="!filteredFlat.length" :description="t('未找到匹配类目')" :image-size="60" />
         <div
           v-for="item in filteredFlat.slice(0, 120)"
           :key="`${item.description_category_id}_${item.type_id}`"
@@ -40,7 +40,7 @@
       <!-- 3-Level Cascade Columns -->
       <div v-else-if="tree.length || !loadError" class="cat-columns">
         <div class="cat-col">
-          <div class="cat-col-title">一级类目 ({{ tree.length }})</div>
+          <div class="cat-col-title">{{ t('一级类目 ({count})', { count: tree.length }) }}</div>
           <div class="cat-col-list">
             <div
               v-for="l1 in tree"
@@ -55,7 +55,7 @@
         </div>
 
         <div class="cat-col">
-          <div class="cat-col-title">二级类目 ({{ l2List.length }})</div>
+          <div class="cat-col-title">{{ t('二级类目 ({count})', { count: l2List.length }) }}</div>
           <div class="cat-col-list">
             <div
               v-for="l2 in l2List"
@@ -70,7 +70,7 @@
         </div>
 
         <div class="cat-col">
-          <div class="cat-col-title">三级商品类型 ({{ l3List.length }})</div>
+          <div class="cat-col-title">{{ t('三级商品类型 ({count})', { count: l3List.length }) }}</div>
           <div class="cat-col-list">
             <div
               v-for="l3 in l3List"
@@ -88,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
@@ -165,8 +166,8 @@ async function loadTree(refresh = false) {
     } else {
       credentialsRequired.value = res.code === 409 || res.code === 401
       loadError.value = credentialsRequired.value && !session.canManage
-        ? '无法读取 Ozon 类目，请联系管理员检查店铺 API 凭证。'
-        : res.msg || '加载类目树失败'
+        ? t('无法读取 Ozon 类目，请联系管理员检查店铺 API 凭证。')
+        : res.msg || t('加载类目树失败')
     }
   } finally {
     loading.value = false

@@ -3,17 +3,17 @@
   <div class="erp-shell" :class="{ 'is-collapsed': collapsed }">
     <aside class="erp-sidebar">
       <div class="brand-row">
-        <button v-if="!collapsed" type="button" class="erp-brand" aria-label="返回工作台" @click="router.push('/home')">
+        <button v-if="!collapsed" type="button" class="erp-brand" :aria-label="t('返回工作台')" @click="router.push('/home')">
           <YunMark /><strong>YunERP</strong><small>Ozon</small>
         </button>
-        <button type="button" class="tool" :title="collapsed ? '展开侧栏' : '收起侧栏'" @click="toggleMenu">
+        <button type="button" class="tool" :title="collapsed ? t('展开侧栏') : t('收起侧栏')" @click="toggleMenu">
           <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5">
             <rect x="2.4" y="3" width="15.2" height="14" rx="2.5"/><path d="M7.4 3v14"/>
           </svg>
         </button>
       </div>
-      <button class="search-launch" type="button" title="搜索与快捷操作 (Ctrl+K)" @click="openCommands">
-        <el-icon><Search /></el-icon><template v-if="!collapsed">搜索与跳转<kbd>Ctrl K</kbd></template>
+      <button class="search-launch" type="button" :title="t('搜索与快捷操作 (Ctrl+K)')" @click="openCommands">
+        <el-icon><Search /></el-icon><template v-if="!collapsed">{{ t('搜索与跳转') }}<kbd>Ctrl K</kbd></template>
       </button>
       <el-scrollbar class="erp-menu-scroll">
         <el-menu :default-active="activeMenu" :collapse="collapsed" :collapse-transition="false" router
@@ -21,94 +21,95 @@
           <template v-for="group in navGroups" :key="group.label">
             <button v-if="!collapsed" type="button" class="menu-section" :aria-expanded="!folded.includes(group.label)"
               @click="toggleGroup(group.label)">
-              {{ group.label }} <el-icon><ArrowDown /></el-icon>
+              {{ t(group.label) }} <el-icon><ArrowDown /></el-icon>
             </button>
             <template v-if="collapsed || !folded.includes(group.label)">
-              <el-menu-item v-for="item in group.items" :key="item.path" :index="item.path" :title="item.label">
+              <el-menu-item v-for="item in group.items" :key="item.path" :index="item.path" :title="t(item.label)">
                 <el-icon><component :is="item.icon" /></el-icon>
-                <template #title><span>{{ item.label }}</span></template>
+                <template #title><span>{{ t(item.label) }}</span></template>
               </el-menu-item>
             </template>
           </template>
           <el-sub-menu v-if="settings.length" index="settings-group">
-            <template #title><el-icon><Setting /></el-icon><span>系统设置</span></template>
-            <el-menu-item v-for="item in settings" :key="item.path" :index="item.path">{{ item.label }}</el-menu-item>
+            <template #title><el-icon><Setting /></el-icon><span>{{ t('系统设置') }}</span></template>
+            <el-menu-item v-for="item in settings" :key="item.path" :index="item.path">{{ t(item.label) }}</el-menu-item>
           </el-sub-menu>
         </el-menu>
       </el-scrollbar>
 
       <el-dropdown trigger="click" placement="top-start" class="account-dropdown">
-        <button type="button" class="account-menu" :aria-label="account + ' 账号菜单'">
+        <button type="button" class="account-menu" :aria-label="account + t(' 账号菜单')">
           <b>{{ accountInitial }}</b>
           <template v-if="!collapsed">
-            <span>{{ account }}</span><small v-if="!session.demo">{{ session.user.roleName }}</small><el-icon><Sort /></el-icon>
+            <span>{{ account }}</span><small v-if="!session.demo">{{ session.user.role?.startsWith('custom:') ? session.user.roleName : t(session.user.roleName) }}</small><el-icon><Sort /></el-icon>
           </template>
         </button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item v-if="session.can('products.write')" @click="quickCreateProduct">新建商品</el-dropdown-item>
-            <el-dropdown-item v-if="session.canManage" @click="showPair = true">扩展配对</el-dropdown-item>
-            <el-dropdown-item @click="inbox?.open(true)">系统公告</el-dropdown-item>
-            <el-dropdown-item v-if="session.canManage" @click="router.push('/accounts')">账号与权限</el-dropdown-item>
-            <el-dropdown-item v-if="session.canChangePassword" @click="showPassword = true">修改密码</el-dropdown-item>
-            <el-dropdown-item divided @click="logout">退出登录</el-dropdown-item>
+            <el-dropdown-item v-if="session.can('products.write')" @click="quickCreateProduct">{{ t('新建商品') }}</el-dropdown-item>
+            <el-dropdown-item v-if="session.canManage" @click="showPair = true">{{ t('扩展配对') }}</el-dropdown-item>
+            <el-dropdown-item @click="inbox?.open(true)">{{ t('系统公告') }}</el-dropdown-item>
+            <el-dropdown-item v-if="session.canManage" @click="router.push('/accounts')">{{ t('账号与权限') }}</el-dropdown-item>
+            <el-dropdown-item v-if="session.canChangePassword" @click="showPassword = true">{{ t('修改密码') }}</el-dropdown-item>
+            <el-dropdown-item divided @click="logout">{{ t('退出登录') }}</el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
     </aside>
 
-    <button v-if="!collapsed" type="button" class="mobile-shade" aria-label="收起侧栏" @click="toggleMenu" />
+    <button v-if="!collapsed" type="button" class="mobile-shade" :aria-label="t('收起侧栏')" @click="toggleMenu" />
     <div class="erp-main">
       <header class="erp-header">
-        <button class="tool mobile-only" type="button" :aria-label="menuOpen ? '收起侧栏' : '展开侧栏'" @click="toggleMenu">
+        <button class="tool mobile-only" type="button" :aria-label="menuOpen ? t('收起侧栏') : t('展开侧栏')" @click="toggleMenu">
           <el-icon><Fold v-if="menuOpen"/><Expand v-else/></el-icon>
         </button>
         <div v-if="appStore.visitedTabs.length === 1" class="page-name">
           <el-icon><component :is="activeIcon" /></el-icon>{{ currentTitle }}
         </div>
         <div v-else class="tabs-frame">
-          <nav ref="tabs" aria-label="打开的页面" class="erp-tabs-scroll">
+          <nav ref="tabs" :aria-label="t('打开的页面')" class="erp-tabs-scroll">
             <div v-for="tab in appStore.visitedTabs" :key="tab.path" class="erp-tag-tab"
               :class="{ 'is-active': route.path === tab.path }">
-              <button type="button" class="tab-link" :title="tab.title" :aria-current="route.path === tab.path ? 'page' : undefined"
+              <button type="button" class="tab-link" :title="tabTitle(tab)" :aria-current="route.path === tab.path ? 'page' : undefined"
                 @click="router.push(tab.path)">
-                <span v-if="tab.dirty" class="erp-tag-dirty-dot" title="有未保存修改"></span>
-                <span class="erp-tag-label">{{ tab.title }}</span>
+                <span v-if="tab.dirty" class="erp-tag-dirty-dot" :title="t('有未保存修改')"></span>
+                <span class="erp-tag-label">{{ tabTitle(tab) }}</span>
               </button>
-              <button v-if="!tab.affix" type="button" class="erp-tag-close" :aria-label="'关闭' + tab.title"
+              <button v-if="!tab.affix" type="button" class="erp-tag-close" :aria-label="t('关闭') + ' ' + tabTitle(tab)"
                 @click="handleCloseTab(tab.path)"><el-icon><Close /></el-icon></button>
             </div>
           </nav>
           <el-dropdown trigger="click" @command="handleTabMenu">
-            <button type="button" title="页签操作" class="tool tabs-more"><el-icon><ArrowDown /></el-icon></button>
+            <button type="button" :title="t('页签操作')" class="tool tabs-more"><el-icon><ArrowDown /></el-icon></button>
             <template #dropdown>
               <el-dropdown-menu>
                 <template v-if="compact">
                   <el-dropdown-item v-for="tab in appStore.visitedTabs" :key="tab.path"
-                    :disabled="route.path === tab.path" :command="tab.path">{{ tab.title }}{{ tab.dirty ? ' •' : '' }}</el-dropdown-item>
+                    :disabled="route.path === tab.path" :command="tab.path">{{ tabTitle(tab) }}{{ tab.dirty ? ' •' : '' }}</el-dropdown-item>
                 </template>
-                <el-dropdown-item command="other" :divided="compact">关闭其他页签</el-dropdown-item>
-                <el-dropdown-item command="all">关闭全部页签</el-dropdown-item>
+                <el-dropdown-item command="other" :divided="compact">{{ t('关闭其他页签') }}</el-dropdown-item>
+                <el-dropdown-item command="all">{{ t('关闭全部页签') }}</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
         </div>
         <div class="erp-header-right">
-          <button class="tool mobile-only" type="button" aria-label="搜索与跳转" @click="openCommands"><el-icon><Search /></el-icon></button>
-          <el-select v-if="!session.demo" v-model="selectedStore" placeholder="全部店铺" clearable size="small" class="erp-store-select">
+          <button class="tool mobile-only" type="button" :aria-label="t('搜索与跳转')" @click="openCommands"><el-icon><Search /></el-icon></button>
+          <el-select v-if="!session.demo" v-model="selectedStore" :placeholder="t('全部店铺')" clearable size="small" class="erp-store-select">
             <template #prefix><el-icon><Shop /></el-icon></template>
-            <el-option label="全部店铺" value="" />
+            <el-option :label="t('全部店铺')" value="" />
             <el-option v-for="s in appStore.stores" :key="s.store_id || s.id"
               :label="s.alias + ' (' + (s.currency || 'CNY') + ')'" :value="String(s.store_id || s.id)" />
           </el-select>
           <el-button v-if="session.can('products.write') && route.path !== '/collect'" type="primary" class="header-create" :icon="Plus"
-            @click="quickCreateProduct">新建商品</el-button>
-          <span v-if="session.readOnly" class="read-only"><el-icon><View /></el-icon>{{ session.demo ? '只读演示' : '只读' }}</span>
-          <el-button v-if="session.canManage" text class="header-pair" @click="showPair = true">扩展配对</el-button>
-          <button type="button" class="tool" aria-label="查看任务进度" title="任务中心" @click="router.push('/tasks')"><el-icon><Tickets /></el-icon></button>
+            @click="quickCreateProduct">{{ t('新建商品') }}</el-button>
+          <span v-if="session.readOnly" class="read-only"><el-icon><View /></el-icon>{{ session.demo ? t('只读演示') : t('只读') }}</span>
+          <el-button v-if="session.canManage" text class="header-pair" @click="showPair = true">{{ t('扩展配对') }}</el-button>
+          <button type="button" class="tool" :aria-label="t('查看任务进度')" :title="t('任务中心')" @click="router.push('/tasks')"><el-icon><Tickets /></el-icon></button>
           <MessageCenter ref="inbox" />
-          <button type="button" class="tool" :aria-label="appStore.darkMode ? '切换亮色' : '切换暗色'"
-            :title="appStore.darkMode ? '切换亮色' : '切换暗色'" @click="appStore.toggleTheme()">
+          <LanguageSwitcher compact />
+          <button type="button" class="tool" :aria-label="appStore.darkMode ? t('切换亮色') : t('切换暗色')"
+            :title="appStore.darkMode ? t('切换亮色') : t('切换暗色')" @click="appStore.toggleTheme()">
             <el-icon><Sunny v-if="appStore.darkMode"/><Moon v-else/></el-icon>
           </button>
         </div>
@@ -130,18 +131,18 @@
 
     <CommandMenu ref="commands" :pages="commandPages" @notices="inbox?.open(true)" />
     <PasswordDialog v-if="showPassword" @close="showPassword = false" />
-    <el-dialog v-if="session.canManage" v-model="showPair" title="连接采集扩展" width="min(460px, 94vw)" append-to-body
+    <el-dialog v-if="session.canManage" v-model="showPair" :title="t('连接采集扩展')" width="min(460px, 94vw)" append-to-body
       @closed="pairToken = ''">
-      <p>配对后扩展可采集商品、保存测算参数和选品规则、读取店铺列表并提交发布。请勿转发配对码。</p>
-      <p>配对码有效期为 24 小时。生成新码、退出账号或重启服务时，当前账号的旧码会立即失效。</p>
+      <p>{{ t('配对后扩展可采集商品、保存测算参数和选品规则、读取店铺列表并提交发布。请勿转发配对码。') }}</p>
+      <p>{{ t('配对码有效期为 24 小时。生成新码、退出账号或重启服务时，当前账号的旧码会立即失效。') }}</p>
       <template v-if="pairToken">
-        <el-input v-model="pairToken" type="password" show-password readonly aria-label="配对码" />
-        <p>请将配对码粘贴到扩展选项并保存。关闭后无法再次查看。</p>
+        <el-input v-model="pairToken" type="password" show-password readonly :aria-label="t('配对码')" />
+        <p>{{ t('请将配对码粘贴到扩展选项并保存。关闭后无法再次查看。') }}</p>
       </template>
       <template #footer>
-        <el-button type="danger" plain :disabled="pairBusy" @click="revokePair">撤销配对</el-button>
-        <el-button v-if="pairToken" type="primary" @click="copyPair">复制配对码</el-button>
-        <el-button v-else type="primary" :loading="pairBusy" @click="pairExtension">生成新配对码</el-button>
+        <el-button type="danger" plain :disabled="pairBusy" @click="revokePair">{{ t('撤销配对') }}</el-button>
+        <el-button v-if="pairToken" type="primary" @click="copyPair">{{ t('复制配对码') }}</el-button>
+        <el-button v-else type="primary" :loading="pairBusy" @click="pairExtension">{{ t('生成新配对码') }}</el-button>
       </template>
     </el-dialog>
 
@@ -149,6 +150,8 @@
 </template>
 
 <script setup lang="ts">
+import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import { t } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -157,7 +160,7 @@ import {
   Goods, MagicStick, Moon, Odometer, OfficeBuilding, Picture, Plus, Refresh, Search, Setting,
   Shop, Sunny, Tickets, Upload, View, Sort,
 } from '@element-plus/icons-vue'
-import { useAppStore } from '@/stores/app'
+import { useAppStore, tabTitle } from '@/stores/app'
 import { useSessionStore } from '@/stores/session'
 import PasswordDialog from '@/components/PasswordDialog.vue'
 import { erpApi } from '@/api/erp'
@@ -217,7 +220,7 @@ async function pairExtension() {
 }
 async function revokePair() {
   try {
-    await ElMessageBox.confirm('当前账号的扩展将立即断开，工作台仍保持登录。', '撤销配对')
+    await ElMessageBox.confirm(t('当前账号的扩展将立即断开，工作台仍保持登录。'), t('撤销配对'))
   } catch { return }
   pairBusy.value = true
   const res = await apiRequest('/api/auth/extension', { method: 'DELETE' })
@@ -229,12 +232,12 @@ async function revokePair() {
 async function copyPair() {
   try {
     await navigator.clipboard.writeText(pairToken.value)
-    ElMessage.success('已复制到剪贴板')
-  } catch { ElMessage.warning('请显示配对码后手动复制') }
+    ElMessage.success(t('已复制到剪贴板'))
+  } catch { ElMessage.warning(t('请显示配对码后手动复制')) }
 }
 async function logout() {
   try {
-    await ElMessageBox.confirm('退出会关闭当前页面并撤销配对码，请先保存编辑内容。', '退出登录')
+    await ElMessageBox.confirm(t('退出会关闭当前页面并撤销配对码，请先保存编辑内容。'), t('退出登录'))
   } catch { return }
   const res = await apiRequest('/api/auth/logout', { method: 'POST' })
   if (res.code === 200) location.reload()
@@ -315,7 +318,7 @@ function toggleGroup(label: string) {
 }
 const currentTitle = computed(() => {
   const tab = appStore.visitedTabs.find((t) => t.path === route.path || t.path === route.fullPath)
-  return tab?.title || (route.meta.title as string) || '工作台'
+  return tab ? tabTitle(tab) : t(String(route.meta.title || '工作台'))
 })
 
 const selectedStore = computed({
@@ -337,7 +340,7 @@ watch(
       path: route.path,
       name: String(route.name || ''),
       title: isEditor
-        ? `编辑 · ${String(route.params.id || '').slice(-6)}`
+        ? String(route.params.id || '').slice(-6)
         : String(route.meta.title || '页面'),
       affix: Boolean(route.meta.affix),
     })
@@ -370,10 +373,10 @@ function handleTabMenu(cmd: string) {
 async function quickCreateProduct() {
   const res = await erpApi.collectProduct({ title: '新建商品', platform: 'manual', storeId: appStore.activeStore?.store_id })
   if (res.code === 200 && res.data?.id) {
-    ElMessage.success('已创建商品，正在打开独立编辑页签')
+    ElMessage.success(t('已创建商品，正在打开独立编辑页签'))
     router.push(`/collect/edit/${res.data.id}`)
   } else {
-    ElMessage.error(res.msg || '创建失败')
+    ElMessage.error(res.msg || t('创建失败'))
   }
 }
 
@@ -428,7 +431,7 @@ kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-s
 .account-menu { color:var(--erp-text); gap:10px; width:100%; padding:7px 10px; font-weight:500; font-size:13px; border-radius:7px; }
 .account-menu b { display:grid; place-items:center; flex:none; border-radius:50%; width:26px; height:26px; background:#6465a9; color:#fff; font:600 13px 'Segoe UI',sans-serif; }
 .account-menu span { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
-.account-menu small { color:var(--erp-text-muted); white-space:nowrap; }
+.account-menu small { color:var(--erp-text-muted); max-width:48%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .account-menu .el-icon { color:var(--erp-text-muted); margin-left:auto; }
 .is-collapsed .brand-row,.is-collapsed .account-menu { justify-content:center; padding:0; }
 .is-collapsed .search-launch { margin:3px auto 10px; padding:0 8px; }
@@ -445,7 +448,7 @@ kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-s
 .erp-store-select :deep(.el-select__wrapper:hover) { background:var(--erp-hover); }
 .read-only { display:flex; align-items:center; gap:6px; color:var(--erp-text-muted); font-size:12px; border-right:1px solid var(--erp-border); margin-right:5px; padding-right:15px; white-space:nowrap; }
 .read-only .el-icon { font-size:15px; }
-.page-name { gap:9px; font-weight:600; font-size:14px; }
+.page-name { min-width:0; overflow:hidden; white-space:nowrap; gap:9px; font-weight:600; font-size:14px; }
 .page-name .el-icon { font-size:16px; color:var(--erp-text-secondary); }
 .tabs-frame { flex:1; min-width:0; gap:5px; }
 .erp-tabs-scroll { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; }
@@ -463,6 +466,9 @@ kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-s
   .menu-section { padding-top:11px; padding-bottom:4px; }
   .erp-side-menu :deep(.el-menu-item),.erp-side-menu :deep(.el-sub-menu__title) { height:31px; line-height:31px; }
 }
+@media(max-width:1060px){
+  .erp-header .header-pair { display:none; }
+}
 @media(max-width:900px){
   .erp-main { margin:0; border:0; border-radius:0; }
   .mobile-only { display:flex; }
@@ -474,7 +480,16 @@ kbd { margin-left:auto; color:var(--erp-text-muted); font:11px 'Segoe UI',sans-s
   .erp-store-select { width:100px; margin-right:0; }
   .read-only { padding:0 6px; border:0; margin:0; }
   .erp-header-right { gap:1px; }
+  .erp-tag-tab { min-width:0; max-width:100%; }
+  .tab-link { min-width:0; }
+  .erp-tag-close,.tabs-more { flex:none; }
   .erp-tag-tab:not(.is-active) { display:none; }
   .erp-tag-label { max-width:clamp(52px,calc(100vw - 305px),130px); }
+}
+@media(max-width:520px){
+  .erp-store-select { width:clamp(82px,calc(100vw - 288px),110px); }
+  .erp-header { padding:0 5px; gap:2px; }
+  .read-only { max-width:85px; white-space:normal; }
+  .erp-tag-tab,.tab-link { padding:0; }
 }
 </style>

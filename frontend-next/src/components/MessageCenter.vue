@@ -1,28 +1,28 @@
 <template>
-  <button class="tool header-notices" type="button" :aria-label="session.demo?'系统公告':'消息中心'" :title="session.demo?'系统公告':'消息中心'" @click="open()">
+  <button class="tool header-notices" type="button" :aria-label="session.demo?t('系统公告'):t('消息中心')" :title="session.demo?t('系统公告'):t('消息中心')" @click="open()">
     <el-icon><Bell /></el-icon>
     <span v-if="unread" class="inbox-count">{{ unread>99?'99+':unread }}</span>
   </button>
-  <el-drawer v-model="visible" :title="session.demo?'系统公告':'消息中心'" size="min(476px,100vw)" append-to-body destroy-on-close>
+  <el-drawer v-model="visible" :title="session.demo?t('系统公告'):t('消息中心')" size="min(476px,100vw)" append-to-body destroy-on-close>
     <div class="center">
       <header v-if="!session.demo">
         <el-radio-group v-model="view" size="small" @change="reset">
-          <el-radio-button value="all">全部</el-radio-button>
-          <el-radio-button value="unread">未读 {{ unread }}</el-radio-button>
-          <el-radio-button value="archive">已归档</el-radio-button>
-          <el-radio-button value="notices">系统公告</el-radio-button>
+          <el-radio-button value="all">{{ t('全部') }}</el-radio-button>
+          <el-radio-button value="unread">{{ t('未读 {unread}', { unread }) }}</el-radio-button>
+          <el-radio-button value="archive">{{ t('已归档') }}</el-radio-button>
+          <el-radio-button value="notices">{{ t('系统公告') }}</el-radio-button>
         </el-radio-group>
-        <el-button link :loading="loading" @click="load()">刷新</el-button>
+        <el-button link :loading="loading" @click="load()">{{ t('刷新') }}</el-button>
       </header>
       <div v-if="view!=='notices'" class="filters">
         <el-select v-model="kind" size="small" :empty-values="[null,undefined]" style="width:128px" @change="reset">
-          <el-option v-for="(name,key) in categories" :key="key" :value="key" :label="name" />
+          <el-option v-for="(name,key) in categories" :key="key" :value="key" :label="t(name)" />
         </el-select>
-        <small>{{ app.activeStore?.alias || '全部店铺' }}</small>
-        <el-button v-if="view!=='archive'" link type="primary" :disabled="!unread || busy || !total" @click="mark('readAll')">全部已读</el-button>
+        <small>{{ app.activeStore?.alias || t('全部店铺') }}</small>
+        <el-button v-if="view!=='archive'" link type="primary" :disabled="!unread || busy || !total" @click="mark('readAll')">{{ t('全部已读') }}</el-button>
       </div>
       <el-alert v-if="error" type="error" :title="error" :closable="false"/>
-      <el-empty v-if="!rows.length && !loading && !error" :description="view==='notices'?'暂无公告':'暂无匹配的消息'" />
+      <el-empty v-if="!rows.length && !loading && !error" :description="view==='notices'?t('暂无公告'):t('暂无匹配的消息')" />
       <template v-if="view==='notices'">
         <article v-for="n in rows" :key="n.id"><strong>{{ n.title }}</strong><p>{{ n.content || n.summary }}</p><small>{{ displayTime(n.publishedAt) }}</small></article>
       </template>
@@ -31,15 +31,15 @@
           <button type="button" class="entry" @click="openItem(n)">
             <span class="dot"></span>
             <span class="content">
-              <strong>{{ n.title }}</strong>
-              <p>{{ n.body }}</p>
-              <small>{{ n.alias }} · {{ n.kind==='orders'?'发货期限 ':'' }}{{ displayTime(n.stamp) }}</small>
+              <strong>{{ t(n.title) }}</strong>
+              <p>{{ n.kind === 'sync' ? t(n.body) : n.body }}</p>
+              <small>{{ n.alias }} · {{ n.kind==='orders'?t('发货期限 '):'' }}{{ displayTime(n.stamp) }}</small>
             </span>
             <el-icon><ArrowRight /></el-icon>
           </button>
           <div class="actions">
-            <el-button v-if="!n.archived" link size="small" :disabled="busy" @click="mark(n.seen?'unread':'read',n)">{{ n.seen?'标为未读':'标为已读' }}</el-button>
-            <el-button link size="small" :disabled="busy" @click="mark(n.archived?'restore':'archive',n)">{{ n.archived?'移回收件箱':'归档' }}</el-button>
+            <el-button v-if="!n.archived" link size="small" :disabled="busy" @click="mark(n.seen?'unread':'read',n)">{{ n.seen?t('标为未读'):t('标为已读') }}</el-button>
+            <el-button link size="small" :disabled="busy" @click="mark(n.archived?'restore':'archive',n)">{{ n.archived?t('移回收件箱'):t('归档') }}</el-button>
           </div>
         </article>
       </template>
@@ -49,6 +49,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowRight, Bell } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'

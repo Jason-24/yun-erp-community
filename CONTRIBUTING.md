@@ -13,6 +13,16 @@
 3. 运行 `python scripts/setup.py --start --demo` 浏览演示数据。需要测试写操作时使用独立副本和临时数据库，模拟平台响应。请勿连接真实店铺。
 4. 修改前端时另开终端运行 `npm --prefix frontend-next run dev`，它代理正式本地服务的 5000 端口。Windows PowerShell 可改用 npm.cmd。
 
+## 扩展界面语言
+
+前端在 [语言注册表](frontend-next/src/i18n/index.ts) 中统一配置语言。简体中文原文是翻译键，也是缺少译文时的显示内容。默认选择为 `zh-CN`。
+
+1. 复制 [en.json](frontend-next/src/i18n/en.json) 为同目录下的 `<语言代码>.json`，使用 BCP 47 语言代码。保留键名并翻译值，保留每条文案中的 `{count}` 等占位符，可按目标语言语序调整位置。
+2. 在注册表中导入新词典和对应的 Element Plus 语言包。在 `languages` 中添加一项，填入语言自称 `name`、组件语言包 `element` 和词典 `messages`。登录页和工作台共用这份列表。
+3. 运行 `npm --prefix frontend-next run test:i18n` 检查词典、常量文案和占位符，构建后验证登录页、页签、搜索与分页。浏览器使用当前站点的 `yunerp_next_locale` 保存语言偏好。
+
+新文案使用 `import { t } from '@/i18n'`，在模板、计算属性或触发消息时调用 `t('共 {total} 件商品', { total })`。新增或修改中文键时同步更新各语言词典。固定选项和路由在显示时翻译，筛选值、权限标识、接口参数和用户录入内容保持不变。
+
 ## 验证改动
 
 激活虚拟环境后在根目录执行。Windows 可使用 `.venv\\Scripts\\python.exe`，macOS 和 Linux 可使用 `.venv/bin/python`。

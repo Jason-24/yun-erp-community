@@ -102,15 +102,11 @@ def test_model_connection():
     base_url = body.get('base_url', '').strip()
     model = body.get('model', '').strip()
 
-    # 如果传入了完整的临时配置，直接测试
-    if api_key and base_url and model:
-        result = ai_config_service.test_provider_connection(
-            provider_key, api_key=api_key, base_url=base_url, model=model
-        )
-    else:
-        if not provider_key:
-            return error_response(msg='缺少 provider 参数', code=400)
-        result = ai_config_service.test_provider_connection(provider_key)
+    if not provider_key and not (api_key and base_url and model):
+        return error_response(msg='缺少 provider 参数', code=400)
+    result = ai_config_service.test_provider_connection(
+        provider_key, api_key=api_key, base_url=base_url, model=model
+    )
 
     if result.get('success'):
         return success_response(data=result, msg=result.get('message', '连接成功'))
@@ -181,9 +177,9 @@ def generate_description():
         content = AIService.generate('description', text, {
             'platform': platform,
             'language': language,
-        })
-    except Exception as e:
-        return error_response(msg=f'描述生成失败：{e}', code=502)
+        }, config=config)
+    except RuntimeError as exc:
+        return error_response(msg=str(exc), code=502)
 
     return success_response(data={
         'content': content,
@@ -209,36 +205,42 @@ def generate_ai_content():
     返回:
       { "text": "...", "content": "...", "provider": "deepseek", "model": "deepseek-chat" }
     """
-    body = request.get_json(silent=True) or {}
-    content_type = (body.get('contentType') or body.get('type') or 'custom').strip()
-    text = (body.get('text') or '').strip()
-    prompt = (body.get('prompt') or '').strip()
-    platform = body.get('platform') or 'ozon'
-    language = body.get('language') or 'ru'
+    from services.ai_prompt_service import CONTENT_TYPES
 
-    if content_type == 'custom' and not prompt:
-        return error_response(msg='prompt 不能为空', code=400)
-    if not (text or prompt):
-        return error_response(msg='请先填写商品标题或描述，AI 需要知道商品是什么', code=400)
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict) or any(
+        not isinstance(body.get(k, ''), str)
+        for k in ('type', 'contentType', 'prompt', 'text', 'language', 'platform')
+    ):
+        return error_response('AI 请求参数格式不正确', 400)
+    content_type = (body.get('contentType') or body.get('type') or 'custom').strip()
+    if content_type not in CONTENT_TYPES:
+        return error_response('不支持的 AI 生成类型', 400)
+    text = body.get('text', '').strip()
+    prompt = body.get('prompt', '').strip()
+    platform = body.get('platform', '').strip() or 'ozon'
+    language = body.get('language', '').strip() or 'ru'
+
+    if content_type == 'custom':
+        if not prompt:
+            return error_response('请输入自定义指令', 400)
+        text = f'{prompt}\n\n[商品资料]\n{text}' if text else prompt
+    if not text:
+        return error_response('请先输入商品信息或待处理文本', 400)
 
     config = ai_config_service.get_ai_config()
-    if not config.get('api_key'):
-        return error_response(
-            msg='AI 未配置：请到「模型管理」添加并启用一个提供商（如 DeepSeek），保存后再试',
-            code=400,
-        )
+    if not config.get('api_key') or not config.get('model') or not config.get('base_url'):
+        return error_response('请管理员先在 AI 模型配置中设置文案模型和密钥', 400)
 
     from services.ai_service import AIService
 
     try:
-        content = AIService.generate(content_type, text or prompt, {
+        content = AIService.generate(content_type, text, {
             'platform': platform,
             'language': language,
-        })
-    except Exception as e:
-        # AIService 的异常信息（Key 未配置 / HTTP 400 模型名不存在 / 连接失败）
-        # 对用户很有价值，直接透出，避免统一变成「服务器内部错误」
-        return error_response(msg=f'AI 生成失败：{e}', code=502)
+        }, config=config)
+    except RuntimeError as exc:
+        return error_response(msg=str(exc), code=502)
 
     return success_response(data={
         'text': content,
@@ -305,8 +307,13 @@ def reset_ai_prompts():
     """
     from services import ai_prompt_service
 
-    body = request.get_json(silent=True) or {}
+    body = request.get_json(silent=True) if request.data else {}
+    if not isinstance(body, dict):
+        return error_response('提示词格式不正确', 400)
     content_types = body.get('contentTypes')
+    if body and (not isinstance(content_types, list) or not content_types
+                 or not all(isinstance(key, str) for key in content_types)):
+        return error_response('提示词格式不正确', 400)
 
     try:
         result = ai_prompt_service.reset_prompts(content_types)
@@ -334,9 +341,11 @@ def preview_ai_prompt():
     from services import ai_prompt_service
 
     body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        return error_response('提示词格式不正确', 400)
     content_type = body.get('contentType') or 'title'
-    if content_type not in ai_prompt_service.CONTENT_TYPES:
-        return error_response(msg=f'未知的生成类型: {content_type}', code=400)
+    if not isinstance(content_type, str) or content_type not in ai_prompt_service.CONTENT_TYPES:
+        return error_response('不支持的 AI 生成类型', 400)
 
     sample_text = body.get('sampleText') or '（这里显示用户输入的商品内容）'
     params = {
@@ -344,28 +353,13 @@ def preview_ai_prompt():
         'language': body.get('language') or 'ru',
     }
 
-    # 优先使用表单传入的未保存值，便于实时预览
-    system_tpl = body.get('system')
-    user_tpl = body.get('user')
-
-    if system_tpl is None or user_tpl is None:
-        saved = ai_prompt_service.get_prompts().get(content_type)
-        system_tpl = system_tpl if system_tpl is not None else saved['system']
-        user_tpl = user_tpl if user_tpl is not None else saved['user']
-
-    lang_names = {'ru': '俄语', 'en': '英语', 'de': '德语', 'zh': '中文'}
-    lang_name = lang_names.get(params['language'], params['language'])
-
-    def render(template):
-        return (
-            (template or '')
-            .replace('{text}', sample_text)
-            .replace('{platform}', str(params['platform']))
-            .replace('{language}', str(params['language']))
-            .replace('{lang_name}', lang_name)
-        )
-
-    return success_response(data={
-        'system': render(system_tpl),
-        'user': render(user_tpl),
-    })
+    template = ai_prompt_service.get_prompts()[content_type]
+    for field in ('system', 'user', 'enabled'):
+        if field in body:
+            template[field] = body[field]
+    if not all(isinstance(value, str) for value in (
+        template['system'], template['user'], sample_text, params['language'], params['platform']
+    )) or not isinstance(template['enabled'], bool):
+        return error_response('提示词格式不正确', 400)
+    system, user = ai_prompt_service.render_prompt(content_type, sample_text, params, template)
+    return success_response(data={'system': system, 'user': user})

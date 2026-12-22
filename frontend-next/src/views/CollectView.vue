@@ -1,37 +1,37 @@
 <!-- Modified by Yun-ERP maintainers for the local, authenticated community edition. -->
 <template>
-  <section class="erp-page record-list collect" aria-label="采集箱" :class="{ 'is-compact': appStore.compactRows }">
+  <section class="erp-page record-list collect" :aria-label="t('采集箱')" :class="{ 'is-compact': appStore.compactRows }">
     <div class="erp-card erp-card--table">
       <div class="erp-status-bar">
         <div class="erp-status-tabs">
           <button v-for="tab in statusTabs" :key="tab.value" type="button" class="erp-status-tab"
             :class="{ 'is-active': activeFilter === tab.value }" :aria-pressed="activeFilter === tab.value"
             @click="switchStatus(tab.value)">
-            {{ tab.label }}
+            {{ t(tab.label) }}
             <span v-if="!tab.value" class="erp-tab-count">{{ stats.total ?? total }}</span>
           </button>
         </div>
         <div class="list-actions">
           <ListDisplay />
-          <el-button :icon="Refresh" :loading="loading" @click="loadProducts">刷新</el-button>
-          <el-button v-if="!readOnly" type="primary" :icon="Plus" @click="createManualProduct">新建商品</el-button>
+          <el-button :icon="Refresh" :loading="loading" @click="loadProducts">{{ t('刷新') }}</el-button>
+          <el-button v-if="!readOnly" type="primary" :icon="Plus" @click="createManualProduct">{{ t('新建商品') }}</el-button>
         </div>
       </div>
 
       <div class="erp-toolbar">
         <div class="erp-toolbar-left">
-          <el-input v-model="query.keyword" placeholder="搜索商品、SKU、货源编号或类目" clearable
+          <el-input v-model="query.keyword" :placeholder="t('搜索商品、SKU、货源编号或类目')" clearable
             class="product-filter" @keyup.enter="handleSearch" @clear="handleSearch">
             <template #prefix><el-icon><Search /></el-icon></template>
           </el-input>
-          <el-button @click="handleSearch">查询</el-button>
-          <el-button text :disabled="!query.keyword && !activeFilter" @click="resetFilters">重置</el-button>
+          <el-button @click="handleSearch">{{ t('查询') }}</el-button>
+          <el-button text :disabled="!query.keyword && !activeFilter" @click="resetFilters">{{ t('重置') }}</el-button>
         </div>
         <div v-if="selectedIds.length" class="erp-toolbar-right">
-          <span class="selected-hint">已选 <strong>{{ selectedIds.length }}</strong> 件</span>
-          <el-button v-if="session.canManage" @click="assignStoreId = ''; assignOpen = true">分配店铺</el-button>
-          <el-button v-if="canPublish" type="primary" plain @click="openPublishDialog(selectedIds)">批量上架</el-button>
-          <el-button v-if="canDelete" type="danger" plain @click="handleBatchDelete">批量删除</el-button>
+          <span class="selected-hint">{{ t('已选') }} <strong>{{ selectedIds.length }}</strong> {{ t('件') }}</span>
+          <el-button v-if="session.canManage" @click="assignStoreId = ''; assignOpen = true">{{ t('分配店铺') }}</el-button>
+          <el-button v-if="canPublish" type="primary" plain @click="openPublishDialog(selectedIds)">{{ t('批量上架') }}</el-button>
+          <el-button v-if="canDelete" type="danger" plain @click="handleBatchDelete">{{ t('批量删除') }}</el-button>
         </div>
       </div>
 
@@ -40,87 +40,87 @@
           <button v-for="row in rows" :key="row.id" class="mobile-product" @click="openEditor(row)">
             <ProductThumb v-if="appStore.productPhotos" :src="row.images?.[0]" />
             <span class="stack">
-              <strong class="erp-prod-title">{{ row.title || '未命名商品' }}</strong>
-              <small>{{ row.sku || row.category || '未设置类目' }}</small>
+              <strong class="erp-prod-title">{{ row.title || t('未命名商品') }}</strong>
+              <small>{{ row.sku || row.category || t('未设置类目') }}</small>
             </span>
             <span class="stack mobile-price">
               <strong>{{ priceOf(row) }}</strong>
               <span class="state" :class="statusTagType(row.publishStatus || row.status)">{{ statusLabel(row.publishStatus || row.status) }}</span>
             </span>
           </button>
-          <p v-if="!loading && !rows.length">没有符合条件的商品</p>
+          <p v-if="!loading && !rows.length">{{ t('没有符合条件的商品') }}</p>
         </div>
         <el-table v-else :data="rows" height="100%" row-key="id" @selection-change="onSelectionChange">
           <template #empty>
-            <p v-if="query.keyword || activeFilter">没有符合条件的商品 <el-button link type="primary" @click="resetFilters">清空筛选</el-button></p>
-            <p v-else>暂无采集商品</p>
+            <p v-if="query.keyword || activeFilter">{{ t('没有符合条件的商品') }} <el-button link type="primary" @click="resetFilters">{{ t('清空筛选') }}</el-button></p>
+            <p v-else>{{ t('暂无采集商品') }}</p>
           </template>
           <el-table-column v-if="canPublish || canDelete" type="selection" width="44" align="center" :fixed="wide" />
-          <el-table-column label="商品信息" min-width="285" :fixed="wide">
+          <el-table-column :label="t('商品信息')" min-width="285" :fixed="wide">
             <template #default="{ row }">
               <div class="erp-prod-cell">
                 <ProductThumb v-if="appStore.productPhotos" :src="row.images?.[0]" />
                 <div class="erp-prod-info">
-                  <button class="erp-prod-title" @click="openEditor(row)">{{ row.title || '未命名商品' }}</button>
+                  <button class="erp-prod-title" @click="openEditor(row)">{{ row.title || t('未命名商品') }}</button>
                   <div class="erp-prod-meta">
                     <span v-if="row.storeId || session.canManage">{{ storeLabel(row) }}</span>
                     <span v-if="row.sku || row.sourceId">{{ row.sku || '#' + row.sourceId }}</span>
-                    <span>{{ row.skuCount || 1 }} 个 SKU</span>
-                    <a v-if="row.sourceLink && row.sourceLink !== '#'" :href="row.sourceLink" target="_blank" rel="noopener noreferrer">货源 ↗</a>
+                    <span>{{ t('{skuCount} 个 SKU', { skuCount: row.skuCount || 1 }) }}</span>
+                    <a v-if="row.sourceLink && row.sourceLink !== '#'" :href="row.sourceLink" target="_blank" rel="noopener noreferrer">{{ t('货源 ↗') }}</a>
                     <span v-else-if="row.platform && row.platform !== 'manual'">{{ row.platform }}</span>
                   </div>
                 </div>
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="Ozon 类目" min-width="148">
+          <el-table-column :label="t('Ozon 类目')" min-width="148">
             <template #default="{ row }">
               <div class="stack">
-                <span class="cat-label" :title="row.categoryMatch?.label || row.category">{{ row.categoryMatch?.label || row.category || '未设置类目' }}</span>
-                <small>{{ row.descriptionCategoryId || row.categoryMatch?.matched ? '已匹配' : '待匹配' }}</small>
+                <span class="cat-label" :title="row.categoryMatch?.label || row.category">{{ row.categoryMatch?.label || row.category || t('未设置类目') }}</span>
+                <small>{{ row.descriptionCategoryId || row.categoryMatch?.matched ? t('已匹配') : t('待匹配') }}</small>
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="售价" width="128" align="right">
+          <el-table-column :label="t('售价')" width="128" align="right">
             <template #default="{ row }">
               <div class="stack">
                 <strong>{{ priceOf(row) }}</strong>
-                <small v-if="row.sourcePrice != null">货源 ¥{{ Number(row.sourcePrice).toLocaleString() }}</small>
+                <small v-if="row.sourcePrice != null">{{ t('货源 ¥{value}', { value: Number(row.sourcePrice).toLocaleString(locale) }) }}</small>
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="发布状态" width="128" align="center">
+          <el-table-column :label="t('发布状态')" width="128" align="center">
             <template #default="{ row }">
               <span class="state" :class="statusTagType(row.publishStatus || row.status)">{{ statusLabel(row.publishStatus || row.status) }}</span>
             </template>
           </el-table-column>
-          <el-table-column v-if="!readOnly" label="备注" min-width="120">
+          <el-table-column v-if="!readOnly" :label="t('备注')" min-width="120">
             <template #default="{ row }">
               <el-popover placement="top" :width="260" trigger="click">
                 <template #reference>
-                  <button class="inline-note" :class="{ 'is-empty': !row.note }">{{ row.note || '+ 添加备注' }}</button>
+                  <button class="inline-note" :class="{ 'is-empty': !row.note }">{{ row.note || t('+ 添加备注') }}</button>
                 </template>
-                <el-input v-model="noteDrafts[row.id]" type="textarea" :rows="3" placeholder="输入内部备注"
+                <el-input v-model="noteDrafts[row.id]" type="textarea" :rows="3" :placeholder="t('输入内部备注')"
                   @focus="noteDrafts[row.id] = noteDrafts[row.id] ?? (row.note || '')" />
                 <div style="margin-top: 8px; text-align: right">
-                  <el-button type="primary" size="small" @click="saveInlineNote(row)">保存备注</el-button>
+                  <el-button type="primary" size="small" @click="saveInlineNote(row)">{{ t('保存备注') }}</el-button>
                 </div>
               </el-popover>
             </template>
           </el-table-column>
-          <el-table-column label="采集时间" width="138">
+          <el-table-column :label="t('采集时间')" width="138">
             <template #default="{ row }">
               <span class="time-text">{{ displayTime(row.claimedAt || row.createdAt) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" :width="canDelete || canPublish ? (readOnly ? 180 : 155) : 106" :fixed="wide ? 'right' : false" align="center">
+          <el-table-column :label="t('操作')" :width="canDelete || canPublish ? (readOnly ? 180 : 155) : 106" :fixed="wide ? 'right' : false" align="center">
             <template #default="{ row }">
               <div class="row-actions">
-                <el-button link type="primary" @click="openEditor(row)">{{ readOnly ? '查看详情' : '编辑' }}</el-button>
+                <el-button link type="primary" @click="openEditor(row)">{{ readOnly ? t('查看详情') : t('编辑') }}</el-button>
                 <template v-if="canPublish || canDelete">
-                  <el-button v-if="canPublish" link type="primary" @click="openPublishDialog([row.id])">上架</el-button>
-                  <el-popconfirm v-if="canDelete" title="确定删除该采集商品？" @confirm="handleDelete(row.id)">
-                    <template #reference><el-button link class="remove">删除</el-button></template>
+                  <el-button v-if="canPublish" link type="primary" @click="openPublishDialog([row.id])">{{ t('上架') }}</el-button>
+                  <el-popconfirm v-if="canDelete" :title="t('确定删除该采集商品？')" @confirm="handleDelete(row.id)">
+                    <template #reference><el-button link class="remove">{{ t('删除') }}</el-button></template>
                   </el-popconfirm>
                 </template>
               </div>
@@ -130,14 +130,14 @@
       </div>
 
       <div class="erp-pagination">
-        <span>共 {{ total }} 件{{ activeFilter || query.keyword ? '符合条件' : '商品' }}</span>
+        <span>{{ activeFilter || query.keyword ? t('共 {total} 件符合条件', { total }) : t('共 {total} 件商品', { total }) }}</span>
         <el-pagination v-model:current-page="query.page" v-model:page-size="query.pageSize"
           :page-sizes="[20, 30, 50, 100]" :total="total" :layout="wide ? 'sizes, prev, pager, next, jumper' : 'prev, pager, next'"
           background @current-change="loadProducts" @size-change="handleSearch" />
       </div>
     </div>
 
-    <el-drawer v-if="readOnly" v-model="detailOpen" title="商品详情" size="min(440px, 95vw)" @closed="closeDetail">
+    <el-drawer v-if="readOnly" v-model="detailOpen" :title="t('商品详情')" size="min(440px, 95vw)" @closed="closeDetail">
       <div v-loading="detailLoading" style="min-height: 180px">
         <template v-if="detail">
           <div class="detail-summary">
@@ -145,29 +145,29 @@
             <div><h2>{{ detail.title }}</h2><span>{{ detail.sku }}</span></div>
           </div>
           <dl class="detail-fields">
-            <dt>发布状态</dt><dd>{{ statusLabel(detail.publishStatus || detail.status) }}</dd>
-            <dt>商品类目</dt><dd>{{ detail.category || '未选择' }}</dd>
-            <dt>售价</dt><dd>{{ priceOf(detail) }}</dd>
-            <dt>库存</dt><dd>{{ detail.stock ?? '—' }}</dd>
-            <dt>重量</dt><dd>{{ detail.weight != null ? detail.weight + ' g' : '—' }}</dd>
-            <dt>采集时间</dt><dd>{{ displayTime(detail.createdAt) }}</dd>
+            <dt>{{ t('发布状态') }}</dt><dd>{{ statusLabel(detail.publishStatus || detail.status) }}</dd>
+            <dt>{{ t('商品类目') }}</dt><dd>{{ detail.category || t('未选择') }}</dd>
+            <dt>{{ t('售价') }}</dt><dd>{{ priceOf(detail) }}</dd>
+            <dt>{{ t('库存') }}</dt><dd>{{ detail.stock ?? '—' }}</dd>
+            <dt>{{ t('重量') }}</dt><dd>{{ detail.weight != null ? detail.weight + ' g' : '—' }}</dd>
+            <dt>{{ t('采集时间') }}</dt><dd>{{ displayTime(detail.createdAt) }}</dd>
           </dl>
-          <el-button v-if="session.can('publish.read') && detail.publishStatus === 'failed'" type="primary" plain size="default" @click="showIssue">查看上架反馈</el-button>
+          <el-button v-if="session.can('publish.read') && detail.publishStatus === 'failed'" type="primary" plain size="default" @click="showIssue">{{ t('查看上架反馈') }}</el-button>
         </template>
-        <p v-else-if="!detailLoading">找不到该商品，请刷新采集箱。</p>
+        <p v-else-if="!detailLoading">{{ t('找不到该商品，请刷新采集箱。') }}</p>
       </div>
     </el-drawer>
 
     <!-- Store Select Dialog for Publishing -->
-    <el-dialog v-if="session.canManage" v-model="assignOpen" title="分配店铺" width="min(440px, 94vw)">
-      <p>将 {{ selectedIds.length }} 件商品分配给目标店铺，已有的上架记录保持不变。关联多家店铺的商品，需要拥有全部相关店铺的权限才能访问。</p>
-      <el-select v-model="assignStoreId" placeholder="请选择目标店铺" filterable>
+    <el-dialog v-if="session.canManage" v-model="assignOpen" :title="t('分配店铺')" width="min(440px, 94vw)">
+      <p>{{ t('将 {count} 件商品分配给目标店铺，已有的上架记录保持不变。关联多家店铺的商品，需要拥有全部相关店铺的权限才能访问。', { count: selectedIds.length }) }}</p>
+      <el-select v-model="assignStoreId" :placeholder="t('请选择目标店铺')" filterable>
         <el-option v-for="shop in appStore.stores" :key="shop.id" :label="shop.alias + ' · ' + shop.store_id"
           :value="String(shop.store_id)" />
       </el-select>
       <template #footer>
-        <el-button @click="assignOpen = false">取消</el-button>
-        <el-button type="primary" :loading="assigning" :disabled="!assignStoreId" @click="assignProducts">确认分配</el-button>
+        <el-button @click="assignOpen = false">{{ t('取消') }}</el-button>
+        <el-button type="primary" :loading="assigning" :disabled="!assignStoreId" @click="assignProducts">{{ t('确认分配') }}</el-button>
       </template>
     </el-dialog>
     <PublishCheck v-if="canPublish" v-model="publishDialogVisible" :ids="pendingPublishIds" @submitted="loadProducts" />
@@ -175,6 +175,7 @@
 </template>
 
 <script setup lang="ts">
+import { locale, t } from '@/i18n'
 import { computed, reactive, ref, watch } from 'vue'
 import { useProductListLayout } from '@/composables/useProductListLayout'
 import { usePagedList } from '@/composables/usePagedList'
@@ -205,7 +206,7 @@ const assigning = ref(false)
 const assignStoreId = ref('')
 function storeLabel(row: { store?: string; storeId?: string }) {
   return appStore.stores.find(shop => String(shop.store_id) === String(row.storeId))?.alias
-    || row.store || row.storeId || '未分配'
+    || row.store || row.storeId || t('未分配')
 }
 async function assignProducts() {
   assigning.value = true
@@ -239,22 +240,22 @@ const statusTabs = [
 ]
 const activeFilter = computed(() => query.createdDate || query.view || query.status)
 function priceOf(row: any) {
-  return row.price == null ? '—' : currencySymbol(row.currencyCode || row.currency || 'RUB') + Number(row.price).toLocaleString('zh-CN')
+  return row.price == null ? '—' : currencySymbol(row.currencyCode || row.currency || 'RUB') + Number(row.price).toLocaleString(locale.value)
 }
 
 function statusLabel(s?: string) {
   const map: Record<string, string> = {
-    unpublished: '待上架',
-    pending: '待上架',
-    draft: '草稿',
-    scheduled: '定时上架',
-    publishing: '上架中',
-    processing: '上架中',
-    published: '已上架',
-    failed: '上架失败',
-    published_with_errors: '上架异常',
+    unpublished: t('待上架'),
+    pending: t('待上架'),
+    draft: t('草稿'),
+    scheduled: t('定时上架'),
+    publishing: t('上架中'),
+    processing: t('上架中'),
+    published: t('已上架'),
+    failed: t('上架失败'),
+    published_with_errors: t('上架异常'),
   }
-  return map[s || 'unpublished'] || s || '待上架'
+  return map[s || 'unpublished'] || s || t('待上架')
 }
 
 function statusTagType(s?: string): any {
@@ -327,10 +328,10 @@ function openEditor(row: any) {
 async function createManualProduct() {
   const res = await erpApi.collectProduct({ title: '新建商品', platform: 'manual', storeId: appStore.activeStore?.store_id })
   if (res.code === 200 && res.data?.id) {
-    ElMessage.success('新建成功，已打开独立编辑页')
+    ElMessage.success(t('新建成功，已打开独立编辑页'))
     router.push(`/collect/edit/${res.data.id}`)
   } else {
-    ElMessage.error(res.msg || '创建失败')
+    ElMessage.error(res.msg || t('创建失败'))
   }
 }
 
@@ -339,26 +340,26 @@ async function saveInlineNote(row: any) {
   const res = await erpApi.updateProduct(row.id, { note })
   if (res.code === 200) {
     row.note = note
-    ElMessage.success('备注已更新')
+    ElMessage.success(t('备注已更新'))
   } else {
-    ElMessage.error(res.msg || '保存备注失败')
+    ElMessage.error(res.msg || t('保存备注失败'))
   }
 }
 
 async function handleDelete(id: string) {
   const res = await erpApi.deleteProduct(id)
   if (res.code === 200) {
-    ElMessage.success('已删除')
+    ElMessage.success(t('已删除'))
     loadProducts()
   } else {
-    ElMessage.error(res.msg || '删除失败')
+    ElMessage.error(res.msg || t('删除失败'))
   }
 }
 
 async function handleBatchDelete() {
   if (!selectedIds.value.length) return
   try {
-    await ElMessageBox.confirm(`确定删除选中的 ${selectedIds.value.length} 件采集商品吗？`, '批量删除', {
+    await ElMessageBox.confirm(t('确定删除选中的 {count} 件采集商品吗？', { count: selectedIds.value.length }), t('批量删除'), {
       type: 'warning',
     })
   } catch {
@@ -366,11 +367,11 @@ async function handleBatchDelete() {
   }
   const res = await erpApi.batchDeleteProducts(selectedIds.value)
   if (res.code === 200) {
-    ElMessage.success(`已删除 ${selectedIds.value.length} 件商品`)
+    ElMessage.success(t('已删除 {count} 件商品', { count: selectedIds.value.length }))
     selectedIds.value = []
     loadProducts()
   } else {
-    ElMessage.error(res.msg || '批量删除失败')
+    ElMessage.error(res.msg || t('批量删除失败'))
   }
 }
 
@@ -412,7 +413,7 @@ function openPublishDialog(ids: string[]) {
 .inline-note.is-empty, .remove { color:var(--erp-text-muted); }
 .inline-note:hover { color:var(--erp-blue); }
 .remove:hover { color:var(--erp-red); }
-.row-actions { justify-content:center; gap:8px; }
+.row-actions { justify-content:center; flex-wrap:wrap; gap:5px 8px; }
 .row-actions .el-button { margin:0; font-size:13px; }
 .detail-summary { --thumb-size:86px; padding-bottom:16px; border-bottom:1px solid var(--erp-border); }
 .detail-summary h2 { font-size:17px; margin:0 0 7px; }

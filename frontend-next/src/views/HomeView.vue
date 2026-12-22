@@ -2,11 +2,11 @@
 <template>
   <section class="home">
     <header class="erp-heading">
-      <div class="title"><h1>运营概览</h1><span>{{ app.activeStore?.alias || '全部店铺' }} · {{ today }}</span></div>
+      <div class="title"><h1>{{ t('运营概览') }}</h1><span>{{ app.activeStore?.alias || t('全部店铺') }} · {{ today }}</span></div>
       <div class="erp-heading-actions">
-        <span v-if="updated" class="last-update">{{ updated }} 读取本地数据</span>
-        <el-button @click="router.push('/tasks')">任务中心</el-button>
-        <el-button :icon="Refresh" :loading="loading" @click="loadData">刷新</el-button>
+        <span v-if="updated" class="last-update">{{ t('{updated} 读取本地数据', { updated }) }}</span>
+        <el-button @click="router.push('/tasks')">{{ t('任务中心') }}</el-button>
+        <el-button :icon="Refresh" :loading="loading" @click="loadData">{{ t('刷新') }}</el-button>
       </div>
     </header>
 
@@ -15,7 +15,7 @@
     <div v-if="cards.length" v-loading="loading" class="metrics">
       <button v-for="card in cards" :key="card.key" class="metric" :class="card.key"
         @click="router.push(card.to)">
-        <span class="metric-label"><el-icon><component :is="card.icon" /></el-icon><span>{{ card.label }}</span></span>
+        <span class="metric-label"><el-icon><component :is="card.icon" /></el-icon><span>{{ t(card.label) }}</span></span>
         <span class="metric-number"><b>{{ card.value }}</b><el-icon><TopRight /></el-icon></span>
       </button>
     </div>
@@ -23,10 +23,10 @@
     <div class="panels">
       <section class="queue">
         <header class="panel-head">
-          <h2>待处理事项 <span class="counter">{{ todoTotal }}</span></h2>
+          <h2>{{ t('待处理事项') }} <span class="counter">{{ todoTotal }}</span></h2>
           <div class="filters">
-            <button type="button" :aria-pressed="!attentionOnly" @click="attentionOnly=false">全部</button>
-            <button type="button" :aria-pressed="attentionOnly" @click="attentionOnly=true; folded.attention=false">仅看异常</button>
+            <button type="button" :aria-pressed="!attentionOnly" @click="attentionOnly=false">{{ t('全部') }}</button>
+            <button type="button" :aria-pressed="attentionOnly" @click="attentionOnly=true; folded.attention=false">{{ t('仅看异常') }}</button>
           </div>
         </header>
         <div class="task-group" v-for="group in groups" :key="group.key">
@@ -41,27 +41,27 @@
                 <ProductThumb :src="item.image" />
                 <span class="text-pair">
                   <strong :title="item.title">{{ item.title }}</strong>
-                  <small>{{ item.sku || (item.kind === 'record' ? '上架记录' : '采集箱') }}</small>
+                  <small>{{ item.sku || (item.kind === 'record' ? t('上架记录') : t('采集箱')) }}</small>
                 </span>
               </span>
               <span class="reason" :class="{ attention: item.status === 'attention' }">
-                <span :title="item.reason">{{ item.reason }}</span>
+                <span :title="t(item.reason)">{{ t(item.reason) }}</span>
               </span>
-              <span class="action">{{ readOnly && item.kind === 'product' ? '查看详情' : item.action }}<el-icon><ArrowRight /></el-icon></span>
+              <span class="action">{{ readOnly && item.kind === 'product' ? t('查看详情') : t(item.action) }}<el-icon><ArrowRight /></el-icon></span>
             </button>
           </div>
         </div>
-        <p v-if="!loading && !visibleTodos.length" class="empty">{{ error ? '暂时无法读取待办' : attentionOnly ? '暂无需要处理的异常' : '暂无待处理事项' }}</p>
-        <footer v-if="todoTotal > todos.length">仅展示优先级最高的 {{ todos.length }} 项，更多请查看采集箱和上架记录。</footer>
+        <p v-if="!loading && !visibleTodos.length" class="empty">{{ error ? t('暂时无法读取待办') : attentionOnly ? t('暂无需要处理的异常') : t('暂无待处理事项') }}</p>
+        <footer v-if="todoTotal > todos.length">{{ t('仅展示优先级最高的 {count} 项，更多请查看采集箱和上架记录。', { count: todos.length }) }}</footer>
         <div class="quick-grid">
-          <button v-if="session.can('products.read')" @click="router.push('/collect?keyword=')"><el-icon><Box /></el-icon>进入采集箱</button>
-          <button v-if="session.can('publish.read')" @click="router.push('/publish?keyword=')"><el-icon><Document /></el-icon>查看上架记录</button>
+          <button v-if="session.can('products.read')" @click="router.push('/collect?keyword=')"><el-icon><Box /></el-icon>{{ t('进入采集箱') }}</button>
+          <button v-if="session.can('publish.read')" @click="router.push('/publish?keyword=')"><el-icon><Document /></el-icon>{{ t('查看上架记录') }}</button>
         </div>
       </section>
 
       <section class="history">
         <header class="panel-head">
-          <h2>最近动态</h2>
+          <h2>{{ t('最近动态') }}</h2>
           <el-icon class="muted"><Timer /></el-icon>
         </header>
         <div class="events">
@@ -71,27 +71,28 @@
             <span class="event-icon"><el-icon><Box v-if="item.type === 'collect'" /><WarningFilled v-else-if="item.status === 'failed'" /><Upload v-else /></el-icon></span>
             <span class="text-pair">
               <span class="event-heading">
-                <strong>{{ item.type === 'collect' ? '已采集' : item.status === 'failed' ? '上架失败' : (item.statusText || '上架记录') }}</strong>
+                <strong>{{ item.type === 'collect' ? t('已采集') : item.status === 'failed' ? t('上架失败') : (t(item.statusText) || t('上架记录')) }}</strong>
                 <time :title="item.time">{{ displayTime(item.time) }}</time>
               </span>
               <small :title="item.name">{{ item.name }}</small>
             </span>
           </button>
-          <div v-if="!loading && !activities.length" class="empty">暂无动态</div>
+          <div v-if="!loading && !activities.length" class="empty">{{ t('暂无动态') }}</div>
         </div>
       </section>
     </div>
     <section v-if="systems.length" class="systems">
-      <h2><el-icon><Monitor /></el-icon>服务状态</h2>
+      <h2><el-icon><Monitor /></el-icon>{{ t('服务状态') }}</h2>
       <div v-for="sys in systems" :key="sys.key" class="system">
-        <span>{{ sys.label }}</span>
-        <strong :class="sys.status">{{ sys.text }}</strong>
+        <span>{{ t(sys.label) }}</span>
+        <strong :class="sys.status">{{ systemText(sys.text) }}</strong>
       </div>
     </section>
   </section>
 </template>
 
 <script setup lang="ts">
+import { locale, t } from '@/i18n'
 import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
 import BusinessOverview, { type Business } from '@/components/BusinessOverview.vue'
 import { useAppStore } from '@/stores/app'
@@ -115,8 +116,18 @@ const session = useSessionStore()
 const readOnly = computed(() => !session.can('products.write'))
 const loading = ref(false)
 const error = ref('')
-const updated = ref('')
-const today = ref('')
+const loadedAt = ref<Date>()
+const today = computed(() => loadedAt.value?.toLocaleDateString(locale.value, {
+  timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric', weekday: 'long',
+}).replace('星期', ' · 星期'))
+const updated = computed(() => loadedAt.value?.toLocaleTimeString(locale.value, {
+  timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hour12: false,
+}))
+
+function systemText(text: string) {
+  const stores = text.match(/^(\d+\/\d+) 家已授权$/)
+  return stores ? t('{count} 家已授权', { count: stores[1] }) : t(text)
+}
 const metrics = ref<{ key:string; label:string; value:number }[]>([])
 interface WorkItem {
   id: string
@@ -142,8 +153,8 @@ const visibleTodos = computed(() => attentionOnly.value
 
 const folded = ref<Record<string, boolean>>({})
 const groups = computed(() => [
-  { key:'attention', label:'需要关注', items:visibleTodos.value.filter(row => row.status === 'attention') },
-  { key:'pending', label:'待跟进', items:visibleTodos.value.filter(row => row.status !== 'attention') },
+  { key:'attention', label:t('需要关注'), items:visibleTodos.value.filter(row => row.status === 'attention') },
+  { key:'pending', label:t('待跟进'), items:visibleTodos.value.filter(row => row.status !== 'attention') },
 ].filter(group => group.items.length))
 
 const definitions = [
@@ -154,7 +165,7 @@ const definitions = [
 ]
 const cards = computed(() => definitions.filter(card => session.canVisit(router.resolve(card.to).meta)).map(card => {
   const m = metrics.value.find(item => item.key === card.key)
-  return { ...card, value:m ? m.value.toLocaleString('zh-CN') : '—' }
+  return { ...card, value:m ? m.value.toLocaleString(locale.value) : '—' }
 }))
 
 async function loadData() {
@@ -166,7 +177,7 @@ async function loadData() {
     const res = await erpApi.getDashboardStats(app.activeStorePk)
     if (version!==id) return
     if (res.code !== 200 || !res.data) {
-      error.value = res.msg || '工作台加载失败，请刷新重试'
+      error.value = res.msg || t('工作台加载失败，请刷新重试')
       return
     }
     business.value = res.data.business
@@ -175,11 +186,9 @@ async function loadData() {
     todoTotal.value = res.data.todoTotal ?? todos.value.length
     activities.value = res.data.activities || []
     systems.value = res.data.systemStatus || []
-    const now = new Date()
-    today.value = now.toLocaleDateString('zh-CN', { timeZone:'Asia/Shanghai', month:'long', day:'numeric', weekday:'long' }).replace('星期', ' · 星期')
-    updated.value = now.toLocaleTimeString('zh-CN',{ timeZone:'Asia/Shanghai', hour:'2-digit', minute:'2-digit', hour12:false })
+    loadedAt.value = new Date()
   } catch {
-    if (version===id) error.value = '无法连接工作台，请稍后刷新'
+    if (version===id) error.value = t('无法连接工作台，请稍后刷新')
   } finally {
     if (version===id) loading.value = false
   }
@@ -197,7 +206,7 @@ function openItem(item: WorkItem) {
 watch(()=>app.activeStorePk,()=>{
   business.value=undefined
   metrics.value=[]; todos.value=[]; activities.value=[]; systems.value=[]
-  todoTotal.value=0; updated.value=''
+  todoTotal.value=0; loadedAt.value=undefined
   loadData()
 })
 onActivated(()=>{active=true; loadData()})
@@ -318,7 +327,7 @@ time { font-size:11.5px; font-variant-numeric:tabular-nums; }
   .reason { grid-row:2; grid-column:1/-1; padding-left:45px; margin-top:-10px; font-size:12px; }
   .action { font-size:12px; }
   .events { grid-template-columns:1fr; }
-  .systems { display:grid; grid-template-columns:1fr 1fr; }
+  .systems { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr)); }
   .systems h2 { grid-column:1/-1; }
 }
 </style>

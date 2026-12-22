@@ -148,10 +148,10 @@ export const erpApi = {
   // Categories & Attributes
   getCategories: (refresh = false) =>
     apiRequest(`/api/categories${refresh ? '?refresh=1' : ''}`, { timeout: 60000 }),
-  aiMatchCategory: (category: string, title: string, description = '') =>
+  aiMatchCategory: (category: string, description = '') =>
     apiRequest('/api/categories/ai-match', {
       method: 'POST',
-      body: JSON.stringify({ category, title, description }),
+      body: JSON.stringify({ category, description }),
       timeout: 60000,
     }),
   getCategoryAttributes: (descriptionCategoryId: number, typeId: number, refresh = false) =>
@@ -183,11 +183,11 @@ export const erpApi = {
   },
 
   // AI Generation
-  aiGenerate: (payload: { type: string; text: string; platform?: string; language?: string }) =>
-    apiRequest('/api/ai/generate', {
+  aiGenerate: (payload: { type: string; text: string; prompt?: string; platform?: string; language?: string }) =>
+    apiRequest<{ text: string; provider: string; model: string; language: string }>('/api/ai/generate', {
       method: 'POST',
       body: JSON.stringify({ platform: 'ozon', language: 'ru', ...payload }),
-      timeout: 60000,
+      timeout: 100000,
     }),
 
   // Jobs
@@ -314,6 +314,7 @@ export const erpApi = {
   getOzonDataTypeIds: () => apiRequest('/api/ozon-data/type-ids'),
 
   // AI Models & Prompts
+  getAIStatus: () => apiRequest<{ name: string; model: string; has_key: boolean; base_url: string }>('/api/ai/models/status'),
   getAIModels: () => apiRequest('/api/ai/models'),
   getAIModelPresets: () => apiRequest('/api/ai/models/presets'),
   updateAIModel: (providerKey: string, payload: Record<string, any>) =>
@@ -334,10 +335,15 @@ export const erpApi = {
   getAiPrompts: () => apiRequest('/api/ai/prompts'),
   updateAiPrompts: (prompts: Record<string, any>) =>
     apiRequest('/api/ai/prompts', { method: 'PUT', body: JSON.stringify({ prompts }) }),
-  resetAiPrompts: (type?: string) =>
+  previewAiPrompt: (payload: { contentType: string; system: string; user: string; enabled: boolean; sampleText: string; language: string }) =>
+    apiRequest<{ system: string; user: string }>('/api/ai/prompts/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  resetAiPrompts: (type: string) =>
     apiRequest('/api/ai/prompts/reset', {
       method: 'POST',
-      body: JSON.stringify(type ? { type } : {}),
+      body: JSON.stringify({ contentTypes: [type] }),
     }),
 
   // Gallery & AI Image
@@ -362,11 +368,11 @@ export const erpApi = {
     return apiRequest('/api/gallery/upload', { method: 'POST', body: fd, timeout: 60000 })
   },
   deleteGalleryAsset: (id: number) => apiRequest(`/api/gallery/${id}`, { method: 'DELETE' }),
-  generateAiImage: (payload: Record<string, any>) =>
-    apiRequest('/api/ai/images/generate', {
+  generateAiImage: (payload: { prompt: string; model: string; size: string; count: number; referenceUrl?: string }) =>
+    apiRequest<{ assets: Array<{ id: string; url: string }>; model: string }>('/api/ai/images/generate', {
       method: 'POST',
       body: JSON.stringify(payload),
-      timeout: 120000,
+      timeout: 280000,
     }),
 
   // Storage & Database Settings

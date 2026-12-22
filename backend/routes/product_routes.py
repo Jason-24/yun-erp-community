@@ -1539,62 +1539,15 @@ def collect_product():
                     'candidates': [],
                     'reason': f'匹配异常: {e}',
                 }
-        elif need_match and not source_category:
-            # source_category 为空：尝试多信号 AI 匹配（用标题+描述走 AI 兜底）
-            # 对齐妙手 ERP 做法：采集器未抓到类目时，用商品标题+描述做语义匹配
-            prod_title = product_data.get('title', '') or ''
-            prod_desc = product_data.get('description', '') or ''
-            if prod_title.strip() or prod_desc.strip():
-                try:
-                    print(f'[采集] source_category 为空，启用多信号 AI 匹配: title={prod_title[:40]!r}')
-                    match_result = match_category(
-                        '',
-                        product_data.get('platform', 'ozon'),
-                        title=prod_title,
-                        description=prod_desc,
-                    )
-                    if _should_accept_category_match(match_result, product_data.get('platform')):
-                        product_data['descriptionCategoryId'] = match_result['description_category_id']
-                        product_data['typeId'] = match_result['type_id']
-                        product_data['categoryMatch'] = {
-                            'matched': True,
-                            'confidence': match_result.get('confidence', 'medium'),
-                            'label': match_result.get('label', ''),
-                            'sourceCategory': '',
-                            'description_category_id': match_result['description_category_id'],
-                            'type_id': match_result['type_id'],
-                            'reason': match_result.get('reason', ''),
-                            '_source': match_result.get('_source', 'ai_multi_signal'),
-                        }
-                        print(f'[采集] 多信号 AI 匹配成功: {match_result.get("label", "")}')
-                    else:
-                        product_data['categoryMatch'] = {
-                            'matched': False,
-                            'confidence': match_result.get('confidence', 'low'),
-                            'sourceCategory': '',
-                            'candidates': match_result.get('candidates', []),
-                            'reason': match_result.get('reason', '多信号 AI 匹配未成功'),
-                        }
-                        print(f'[采集] 多信号 AI 匹配未成功: {match_result.get("reason", "")}')
-                except Exception as e:
-                    import logging
-                    logging.warning(f'[采集] 多信号 AI 匹配异常: {e}')
-                    product_data.setdefault('categoryMatch', {
-                        'matched': False,
-                        'confidence': 'low',
-                        'sourceCategory': '',
-                        'candidates': [],
-                        'reason': f'多信号匹配异常: {e}',
-                    })
-            else:
-                # 既无类目也无标题/描述，无法匹配
-                product_data.setdefault('categoryMatch', {
-                    'matched': False,
-                    'confidence': 'low',
-                    'sourceCategory': '',
-                    'candidates': [],
-                    'reason': '缺少产品类目信息',
-                })
+        elif need_match:
+            # No category was collected. Leave the choice to the editor without sending the title to AI.
+            product_data.setdefault('categoryMatch', {
+                'matched': False,
+                'confidence': 'low',
+                'sourceCategory': '',
+                'candidates': [],
+                'reason': '缺少货源类目，请在编辑页选择类目',
+            })
 
     if product_data.get('descriptionCategoryId') and product_data.get('typeId'):
         try:

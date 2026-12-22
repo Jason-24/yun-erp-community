@@ -2,59 +2,60 @@
   <div class="business">
     <article v-if="today" class="profit">
       <header>
-        <strong>今日已核对利润</strong>
-        <button @click="finance(today.day)">核对流水 <el-icon><ArrowRight /></el-icon></button>
+        <strong>{{ t('今日已核对利润') }}</strong>
+        <button @click="finance(today.day)">{{ t('核对流水') }} <el-icon><ArrowRight /></el-icon></button>
       </header>
       <b class="amount" :class="{negative:Number(today.profit)<0}">{{ amount(today.profit) }}</b>
-      <div class="caption">已核对 {{ today.confirmed }} 个包裹 · {{ today.pending }} 个待核对</div>
+      <div class="caption">{{ t('已核对 {confirmed} 个包裹 · {pending} 个待核对', { confirmed: today.confirmed, pending: today.pending }) }}</div>
       <div class="chart-head">
-        <span>近 7 日利润</span>
-        <span>{{ focus ? focus.day.slice(5)+'　'+amount(focus.profit) : '人民币' }}</span>
+        <span>{{ t('近 7 日利润') }}</span>
+        <span>{{ focus ? focus.day.slice(5)+'　'+amount(focus.profit) : t('人民币') }}</span>
       </div>
       <div class="series" @mouseleave="focus=undefined">
-        <button v-for="day in data.earnings" :key="day.day" :aria-label="day.day+' 已核对利润 '+amount(day.profit)"
+        <button v-for="day in data.earnings" :key="day.day" :aria-label="day.day+t(' 已核对利润 ')+amount(day.profit)"
           @mouseenter="focus=day" @focus="focus=day" @blur="focus=undefined" @click="finance(day.day)">
           <span class="plot">
             <i v-if="day.profit!=null" :style="bar(day.profit)" :class="{loss:Number(day.profit)<0}" />
             <em v-else>·</em>
           </span>
-          <small>{{ day===today ? '今日' : day.day.slice(5).replace('-', '/') }}</small>
+          <small>{{ day===today ? t('今日') : day.day.slice(5).replace('-', '/') }}</small>
         </button>
       </div>
-      <footer>按末笔入账日（北京）归集，退款后需复核</footer>
+      <footer>{{ t('按末笔入账日（北京）归集，退款后需复核') }}</footer>
     </article>
     <article v-if="data.orders">
       <header>
-        <strong>待处理订单</strong>
-        <button @click="router.push('/orders?actionable=1')">查看全部 <el-icon><ArrowRight /></el-icon></button>
+        <strong>{{ t('待处理订单') }}</strong>
+        <button @click="router.push('/orders?actionable=1')">{{ t('查看全部') }} <el-icon><ArrowRight /></el-icon></button>
       </header>
-      <div class="stat"><b>{{ data.orders.total }}</b> 个包裹 <span :class="{alert:data.orders.overdue}">{{ data.orders.overdue }} 个已逾期</span></div>
+      <div class="stat"><b>{{ data.orders.total }}</b> {{ t('个包裹') }} <span :class="{alert:data.orders.overdue}">{{ t('{overdue} 个已逾期', { overdue: data.orders.overdue }) }}</span></div>
       <button class="line" v-for="item in data.orders.list" :key="item.alias+item.posting"
         @click="router.push({path:'/orders', query:{keyword:item.posting}})">
-        <span><strong>{{ item.posting }}</strong><small>{{ item.alias }} · {{ labels[item.status] }}</small></span>
-        <span :class="{alert:item.overdue}">{{ item.deadline ? displayTime(item.deadline) : '未设期限' }}</span>
+        <span><strong>{{ item.posting }}</strong><small>{{ item.alias }} · {{ t(labels[item.status]) }}</small></span>
+        <span :class="{alert:item.overdue}">{{ item.deadline ? displayTime(item.deadline) : t('未设期限') }}</span>
       </button>
-      <div v-if="!data.orders.total" class="quiet">暂无待处理包裹<button @click="router.push('/orders')">查看订单同步</button></div>
-      <footer>FBS / rFBS · 按发货期限排序</footer>
+      <div v-if="!data.orders.total" class="quiet">{{ t('暂无待处理包裹') }}<button @click="router.push('/orders')">{{ t('查看订单同步') }}</button></div>
+      <footer>{{ t('FBS / rFBS · 按发货期限排序') }}</footer>
     </article>
     <article v-if="data.stock">
       <header>
-        <strong>待补货商品</strong>
-        <button @click="router.push('/online-products?status=low_stock')">查看全部 <el-icon><ArrowRight /></el-icon></button>
+        <strong>{{ t('待补货商品') }}</strong>
+        <button @click="router.push('/online-products?status=low_stock')">{{ t('查看全部') }} <el-icon><ArrowRight /></el-icon></button>
       </header>
-      <div class="stat"><b>{{ data.stock.total }}</b> 个商品 <span :class="{alert:data.stock.empty}">{{ data.stock.empty }} 个缺货</span></div>
-      <button class="line" v-for="item in data.stock.list" :key="item.id" :title="item.title+' · 同步于 '+displayTime(item.synced)"
+      <div class="stat"><b>{{ data.stock.total }}</b> {{ t('个商品') }} <span :class="{alert:data.stock.empty}">{{ t('{empty} 个缺货', { empty: data.stock.empty }) }}</span></div>
+      <button class="line" v-for="item in data.stock.list" :key="item.id" :title="item.title+t(' · 同步于 ')+displayTime(item.synced)"
         @click="router.push({path:'/online-products',query:{keyword:item.code || item.title,status:'low_stock'}})">
         <span><strong>{{ item.title || item.code }}</strong><small>{{ item.alias }} · {{ item.code }}</small></span>
-        <span :class="{alert:!item.stock}">{{ item.stock ? '余 '+item.stock+' 件' : '缺货' }}</span>
+        <span :class="{alert:!item.stock}">{{ item.stock ? t('余 ')+item.stock+t(' 件') : t('缺货') }}</span>
       </button>
-      <div v-if="!data.stock.total" class="quiet">未发现低库存商品<button @click="router.push('/online-products')">查看在线商品</button></div>
-      <footer>在售及待售 · 本地总库存 ≤ 5 件</footer>
+      <div v-if="!data.stock.total" class="quiet">{{ t('未发现低库存商品') }}<button @click="router.push('/online-products')">{{ t('查看在线商品') }}</button></div>
+      <footer>{{ t('在售及待售 · 本地总库存 ≤ 5 件') }}</footer>
     </article>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight } from '@element-plus/icons-vue'

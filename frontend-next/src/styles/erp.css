@@ -98,6 +98,13 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+/* Allow translated labels and actions to wrap within narrow panels. */
+.el-form-item .el-form-item__label { height:auto; overflow-wrap:anywhere; }
+.el-table .cell .el-button.is-link { white-space:normal; line-height:1.35; }
+@media (max-width:600px) {
+  .list-actions { flex-wrap:wrap; }
+}
+
 /* Unified ERP Page Container */
 .erp-page {
   display: flex;

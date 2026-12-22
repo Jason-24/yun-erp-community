@@ -1,4 +1,5 @@
 // Modified by Yun-ERP maintainers for the local, authenticated community edition.
+import { t } from '@/i18n'
 import { defineStore } from 'pinia'
 import { erpApi } from '@/api/erp'
 
@@ -8,6 +9,10 @@ export interface VisitedTab {
   title: string
   affix?: boolean
   dirty?: boolean
+}
+
+export function tabTitle(tab: VisitedTab) {
+  return tab.name === 'ProductEditor' ? t('编辑 · {title}', { title: tab.title }) : t(tab.title)
 }
 
 export interface StoreOption {
@@ -101,7 +106,7 @@ export const useAppStore = defineStore('app', {
 
     confirmClose(paths: string[]) {
       const dirty = this.visitedTabs.filter((tab) => tab.dirty && paths.includes(tab.path))
-      return !dirty.length || window.confirm(`以下商品有未保存的修改，确定放弃并关闭吗？\n${dirty.map(t => t.title).join('\n')}`)
+      return !dirty.length || window.confirm(t('以下商品有未保存的修改，确定放弃并关闭吗？') + '\n' + dirty.map(tabTitle).join('\n'))
     },
 
     closeTab(path: string): string {

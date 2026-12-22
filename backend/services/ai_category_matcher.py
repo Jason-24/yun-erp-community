@@ -60,7 +60,7 @@ def _call_ai_api(messages, temperature=0.1):
     """
     config = _get_ai_config()
     if not config['api_key']:
-        raise ValueError('AI API Key 未配置，请在「店铺管理 > 模型管理」页面中设置')
+        raise ValueError('请管理员先在 AI 模型配置中设置文案模型和密钥')
 
     url = f"{config['base_url']}/chat/completions"
     payload = {
@@ -87,21 +87,24 @@ def _build_category_list(tree):
     """
     categories = []
     for l1 in tree:
+        if l1.get('disabled'):
+            continue
         l1_zh = l1.get('category_name_zh') or l1.get('category_name', '')
         l1_ru = l1.get('category_name_ru') or ''
         for l2 in (l1.get('children') or []):
             l2_zh = l2.get('category_name_zh') or l2.get('category_name', '')
             l2_ru = l2.get('category_name_ru') or ''
             desc_cat_id = l2.get('description_category_id')
-            if not desc_cat_id:
+            if not desc_cat_id or l2.get('disabled'):
                 continue
             for l3 in (l2.get('children') or []):
                 l3_zh = l3.get('type_name_zh') or l3.get('type_name', '')
                 l3_ru = l3.get('type_name_ru') or ''
                 type_id = l3.get('type_id')
-                if not type_id:
+                if not type_id or l3.get('disabled'):
                     continue
                 categories.append({
+                    'type_name': l3_zh,
                     'path': f'{l1_zh} > {l2_zh} > {l3_zh}',
                     'path_ru': f'{l1_ru} > {l2_ru} > {l3_ru}',
                     'search_text': f'{l1_zh} {l1_ru} {l2_zh} {l2_ru} {l3_zh} {l3_ru}'.lower(),
@@ -189,7 +192,47 @@ def _filter_candidates_by_keywords(categories, source_category, title, descripti
     return [cat for _, cat in scored[:top_n]]
 
 
-def ai_match_category(source_category, title='', description='', tree=None):
+def _normalize_category_match(result, categories):
+    """Only return IDs and labels from the exact set of options shown to the model."""
+    def pair(item):
+        return str(item.get('description_category_id')), str(item.get('type_id'))
+
+    options = {
+        pair(item): {
+            'description_category_id': int(item['description_category_id']),
+            'type_id': int(item['type_id']),
+            'label': item['path'],
+            'type_name': item['type_name'],
+        } for item in categories
+    }
+    confidence = result.get('confidence')
+    matched = result.get('matched') is True and confidence in ('high', 'medium')
+    reason = result.get('reason')
+    final = {
+        'matched': matched,
+        'confidence': confidence if matched else 'low',
+        'reason': reason if isinstance(reason, str) else '',
+        'candidates': [],
+        '_source': 'ai',
+    }
+    if matched:
+        category = options.get(pair(result))
+        if category is None:
+            return {'matched': False, 'candidates': [], 'reason': 'AI 返回的类目不在候选列表中'}
+        final.update(category)
+
+    candidates = result.get('candidates')
+    if isinstance(candidates, list):
+        for candidate in candidates:
+            option = options.get(pair(candidate)) if isinstance(candidate, dict) else None
+            if option and option not in final['candidates']:
+                final['candidates'].append(option)
+                if len(final['candidates']) == 3:
+                    break
+    return final
+
+
+def ai_match_category(source_category, title='', description='', tree=None, *, use_cache=True):
     """使用 AI 进行类目语义匹配
 
     Args:
@@ -197,12 +240,13 @@ def ai_match_category(source_category, title='', description='', tree=None):
         title: 商品标题
         description: 商品描述
         tree: Ozon 类目树（双语），如不提供则从缓存加载
+        use_cache: 编辑页主动请求的建议不读写共享类目映射
 
     Returns:
         匹配结果 dict，与 match_category 格式一致
     """
     # 1. 检查 SQLite 缓存（与关键词匹配共享 category_mappings 表）
-    cached = _load_cached_match(source_category, title)
+    cached = _load_cached_match(source_category, title) if use_cache else None
     if cached:
         print('[AI匹配] 命中缓存')
         return cached
@@ -211,7 +255,7 @@ def ai_match_category(source_category, title='', description='', tree=None):
     config = _get_ai_config()
     if not config['api_key']:
         print('[AI匹配] API Key 未配置，跳过 AI 匹配')
-        return {'matched': False, 'candidates': [], 'reason': 'AI API Key 未配置，请在「店铺管理 > 模型管理」页面中设置'}
+        return {'matched': False, 'candidates': [], 'reason': '请管理员先在 AI 模型配置中设置文案模型和密钥'}
 
     # 3. 获取类目树
     if tree is None:
@@ -241,16 +285,20 @@ def ai_match_category(source_category, title='', description='', tree=None):
     # 5. 构建 prompt
     # 为控制 token，将类目列表精简为 "ID|路径" 格式
     # 同时展示中俄文路径，帮助 AI 跨语言匹配（如俄文标题 "Зонт" 匹配中文 "伞"）
-    cat_list_text = '\n'.join([
-        f"{i+1}. [{c['description_category_id']}_{c['type_id']}] {c['path']}"
-        + (f" ({c['path_ru']})" if c.get('path_ru') else "")
-        for i, c in enumerate(categories)
-    ])
-
-    # 截断过长的类目列表（控制在约 8000 token 以内）
-    if len(cat_list_text) > 30000:
-        cat_list_text = cat_list_text[:30000] + '\n... (类目列表已截断)'
-        print(f'[AI匹配] 类目列表过长，已截断（共 {len(categories)} 个类目）')
+    lines = []
+    remaining = 30000
+    for i, category in enumerate(categories, 1):
+        line = f"{i}. [{category['description_category_id']}_{category['type_id']}] {category['path']}"
+        if category.get('path_ru'):
+            line += f" ({category['path_ru']})"
+        if len(line) > remaining:
+            break
+        lines.append(line)
+        remaining -= len(line) + 1
+    if not lines:
+        return {'matched': False, 'candidates': [], 'reason': '类目列表为空'}
+    categories = categories[:len(lines)]
+    cat_list_text = '\n'.join(lines)
 
     # 构建 AI prompt 的商品信息部分
     # 多信号匹配：source_category 为主信号，title + description 为辅助信号
@@ -315,47 +363,21 @@ Ozon类目列表（格式: [二级类目ID_三级类型ID] 类目路径）:
 
     # 6. 调用 AI API
     try:
-        print(f'[AI匹配] 调用 {config["model"]} 匹配类目: source={source_category[:30]}...')
         ai_response = _call_ai_api(messages, temperature=0.1)
-        print(f'[AI匹配] AI返回: {ai_response}')
 
-        # 解析 AI 返回的 JSON
-        result = json.loads(ai_response)
-
-        # 标准化返回格式
-        matched = result.get('matched', False)
-        confidence = result.get('confidence', 'low')
-
-        final_result = {
-            'matched': matched and confidence in ('high', 'medium'),
-            'confidence': confidence,
-            'label': result.get('label', ''),
-            'description_category_id': result.get('description_category_id'),
-            'type_id': result.get('type_id'),
-            'reason': result.get('reason', ''),
-            'candidates': result.get('candidates', []),
-            '_source': 'ai',
-        }
-
-        # 如果匹配成功，确保 ID 是整数
-        if final_result['matched']:
-            if final_result.get('description_category_id'):
-                final_result['description_category_id'] = int(final_result['description_category_id'])
-            if final_result.get('type_id'):
-                final_result['type_id'] = int(final_result['type_id'])
+        final_result = _normalize_category_match(json.loads(ai_response), categories)
 
         # 7. 缓存结果到 SQLite（与关键词匹配共享缓存层）
-        _save_cached_match(source_category, title, final_result)
+        if use_cache and final_result['matched']:
+            _save_cached_match(source_category, title, final_result)
 
         return final_result
 
-    except urllib.error.HTTPError as e:
-        error_body = e.read().decode('utf-8', errors='replace')
-        print(f'[AI匹配] API请求失败: HTTP {e.code} - {error_body[:200]}')
-        return {'matched': False, 'candidates': [], 'reason': f'API请求失败: HTTP {e.code}'}
-    except json.JSONDecodeError as e:
-        print(f'[AI匹配] AI返回解析失败: {e}')
-        return {'matched': False, 'candidates': [], 'reason': f'AI返回解析失败: {e}'}
-    except Exception as e:
-        print(f'[AI匹配] 匹配失败: {e}')
-        return {'matched': False, 'candidates': [], 'reason': str(e)}
+    except urllib.error.HTTPError as exc:
+        from services.ai_config_service import provider_http_error
+        reason = provider_http_error(exc.code)
+    except OSError:
+        reason = 'AI 服务连接失败或超时，请稍后重试'
+    except (ValueError, KeyError, IndexError, AttributeError, TypeError):
+        reason = 'AI 服务返回了无法解析的响应'
+    return {'matched': False, 'candidates': [], 'reason': reason}
