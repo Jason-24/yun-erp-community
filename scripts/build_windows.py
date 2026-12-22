@@ -1,5 +1,5 @@
 """Build a portable Windows ZIP with only application files and the built Vue UI."""
-# Modified by Yun-ERP maintainers to distribute notices and bilingual documentation.
+# Modified by Yun-ERP maintainers to distribute notices and multilingual documentation.
 from pathlib import Path
 import os
 import shutil
@@ -31,6 +31,7 @@ def main():
             '--add-data', f'{ROOT / "frontend-next/dist"}:frontend-next/dist',
             '--add-data', f'{ROOT / "backend/templates"}:templates',
             '--add-data', f'{ROOT / "backend/schema.sql"}:.',
+            '--add-data', f'{ROOT / "backend/VERSION"}:.',
             '--copy-metadata', 'APScheduler', '--collect-data', 'certifi',
             '--hidden-import', 'apscheduler.triggers.cron',
             '--hidden-import', 'apscheduler.triggers.interval',
@@ -39,10 +40,11 @@ def main():
             str(ROOT / 'backend/serve.py'),
         ], check=True, cwd=ROOT, env=dict(os.environ, YUN_ERP_DATA_DIR=str(work / 'build-data')))
         app = dist / 'YunERP'
-        for filename in ('LICENSE', 'NOTICE', 'README.md', 'README.en.md', 'SECURITY.md',
+        for filename in ('LICENSE', 'NOTICE', 'README.md', 'README.en.md', 'README.ru.md', 'SECURITY.md',
                          'CONTRIBUTING.md', 'CHANGELOG.md', 'ROADMAP.md', 'THIRD_PARTY_NOTICES.md',
                          'docs/upgrade.md', 'docs/reference.md', 'docs/screenshots/dashboard.webp',
-                         'docs/screenshots/product-editor.webp'):
+                         'docs/screenshots/product-editor.webp', 'docs/operations.md',
+                         'docs/screenshots/dashboard-ru.webp', 'docs/screenshots/product-editor-ru.webp'):
             target = app / filename
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / filename, target)
@@ -60,6 +62,7 @@ def main():
                     shutil.copy2(file, target)
         (app / '快速开始.txt').write_text(
             '请先完整解压，保留 _internal 目录。\n\n'
+            '简体中文 · English · Русский — README.md / README.en.md / README.ru.md\n'
             '双击 Start-Demo.cmd 体验只读演示。演示数据保存在独立的 data\\demo 目录。\n'
             '首次进入每个环境时，分别为本机 admin 设置至少 8 位的独立密码。\n'
             '双击 Start-ERP.cmd 管理真实商品，数据保存在 %LOCALAPPDATA%\\Yun-ERP\\data。\n'

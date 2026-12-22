@@ -13,6 +13,7 @@ import time
 import urllib.request
 import urllib.error
 import urllib.parse
+from pathlib import Path
 from flask import Flask, redirect, send_from_directory, send_file, Response, request as flask_request_obj
 from flask_cors import CORS
 from config import Config
@@ -24,6 +25,7 @@ from utils.http_compression import register_gzip_compression
 from utils.http_logging import configure_http_logging
 
 # Windows 发行包内的页面位于 _internal，独立扩展目录与程序同级。
+APP_VERSION = Path(__file__).with_name('VERSION').read_text(encoding='ascii').strip()
 _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONTEND_DIR = os.path.join(getattr(sys, '_MEIPASS', _root), 'frontend-next', 'dist')
 EXTENSION_DIR = os.path.join(os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else _root, 'extension')
@@ -287,7 +289,7 @@ def create_app(config_class=Config):
         return jsonify({
             "code": 200,
             "msg": "Yun-ERP 运行正常",
-            "data": {"service": "yun-erp-api", "version": "1.0.0"}
+            "data": {"service": "yun-erp-api", "version": APP_VERSION}
         })
 
     # ===== 图片代理接口（解决1688/淘宝等防盗链问题） =====

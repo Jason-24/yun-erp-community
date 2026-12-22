@@ -16,6 +16,7 @@
 !frontend-next/licenses/*.txt
 !backend/
 !backend/*.py
+!backend/VERSION
 !backend/requirements.txt
 !backend/schema.sql
 !backend/data/

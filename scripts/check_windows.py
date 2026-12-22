@@ -49,6 +49,7 @@ def smoke(exe, demo, data):
         else:
             raise TimeoutError('Launcher did not become ready')
         assert health['service'] == 'yun-erp-api'
+        assert health['version'] == (Path(__file__).resolve().parents[1] / 'backend/VERSION').read_text('ascii').strip()
         with urlopen(origin + '/', timeout=5) as r:
             assert b'/assets/' in r.read()
         with urlopen(origin + '/api/user/info', timeout=5) as r:

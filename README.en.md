@@ -1,7 +1,7 @@
 <!-- English edition of the Yun-ERP community guide, maintained by the Yun-ERP project. -->
 # Yun-ERP Community Edition
 
-[简体中文](README.md) · **English** · [Русский](README.ru.md)　|　[Download 0.0.2](https://github.com/Jason-24/yun-erp-community/releases/tag/0.0.2) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Apache-2.0](LICENSE)
+[简体中文](README.md) · **English** · [Русский](README.ru.md)　|　[Download 0.1.1](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.1.1) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Apache-2.0](LICENSE)
 
 Yun-ERP is an open-source ERP for **Ozon sellers**. It runs on your computer and opens in your browser. Import products from supplier pages, calculate selling prices in RUB from costs in CNY, edit SKUs in bulk, and publish to individual stores. Track moderation, stock, and sales in the same workspace.
 
@@ -11,7 +11,7 @@ Yun-ERP is an open-source ERP for **Ozon sellers**. It runs on your computer and
 
 [Quick start](#quick-start) · [First listing](#publish-your-first-listing) · [AI tools](#ai-tools) · [Extension](#optional-browser-extension) · [Permissions](#accounts-and-permissions) · [Troubleshooting](#troubleshooting) · [Development](#development-and-testing)
 
-**For the multilingual interface and updated AI tools, use the current source or build Docker images from it.** The 0.0.2 package predates these changes. Use the globe on the sign-in page or at the top right of the workspace to switch between 简体中文, English and Русский. The browser remembers the choice for each site. Simplified Chinese is the default. Switching keeps your tabs and unsaved drafts open. Product content, store names and the AI output language stay unchanged. Some server and platform messages remain in their original language.
+**Version 0.1.1 adds three interface languages and a preview for AI drafts.** Use the globe on the sign-in page or at the top right of the workspace to switch between 简体中文, English and Русский. The browser remembers the choice for each site. Simplified Chinese is the default. Switching keeps your tabs and unsaved drafts open. Product content, store names and the AI output language stay unchanged. Some server and platform messages remain in their original language.
 
 ## Quick start
 
@@ -26,7 +26,7 @@ Each mode has its own accounts and database. On first use, set a separate passwo
 
 ### Windows portable package
 
-1. Download the [Windows x64 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/0.0.2/YunERP-0.0.2-Windows-x64.zip) and its [SHA-256 file](https://github.com/Jason-24/yun-erp-community/releases/download/0.0.2/YunERP-0.0.2-Windows-x64.zip.sha256) into the same folder. In PowerShell, run `Get-FileHash .\YunERP-0.0.2-Windows-x64.zip -Algorithm SHA256`. Check the hash against both the checksum file and the [release notes](https://github.com/Jason-24/yun-erp-community/releases/tag/0.0.2).
+1. Download the [Windows x64 ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-0.1.1-Windows-x64.zip) and its [SHA-256 file](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-0.1.1-Windows-x64.zip.sha256) into the same folder. In PowerShell, run `Get-FileHash .\YunERP-0.1.1-Windows-x64.zip -Algorithm SHA256`. Check the hash against both the checksum file and the [release notes](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.1.1).
 2. If the hashes match, extract the entire ZIP into a new folder. Keep `_internal` in place. The package includes the browser extension and runs without a separate Python or Node.js installation.
 3. Double-click `Start-Demo.cmd` for the demo or `Start-ERP.cmd` for the live workspace. Keep the terminal open. Press `Ctrl+C` there to stop the service.
 
@@ -95,7 +95,7 @@ Generation sends your input and any selected reference image to the configured p
 
 ## Optional browser extension
 
-1. Open `chrome://extensions/` or `edge://extensions/`, enable developer mode, and choose **Load unpacked**. Select `extension/` in the source tree or Windows package. Alternatively, download the [extension ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/0.0.2/YunERP-Extension-0.0.2.zip) and [checksum](https://github.com/Jason-24/yun-erp-community/releases/download/0.0.2/YunERP-Extension-0.0.2.zip.sha256), verify the archive, extract it, and select the folder containing `manifest.json`.
+1. Open `chrome://extensions/` or `edge://extensions/`, enable developer mode, and choose **Load unpacked**. Select `extension/` in the source tree or Windows package. Alternatively, download the [extension ZIP](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-Extension-0.1.1.zip) and [checksum](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-Extension-0.1.1.zip.sha256), verify the archive, extract it, and select the folder containing `manifest.json`.
 2. As an administrator in the live workspace, click **扩展配对 → 生成新配对码** in the top bar. Copy the pairing code. In the extension options, enter the local URL (default `http://localhost:5000`) and the code. Click **测试连接** (test connection), then **保存设置** (save settings).
 3. Reload a product page you have permission to use. Open the sidebar to import the product or calculate a price. See [manifest.json](extension/manifest.json) for supported sites and permissions.
 
@@ -114,7 +114,7 @@ Administrators can create local accounts under **系统设置 → [账号与权�
 
 The source branch adds a dashboard for reconciled profit, pending orders and low stock. Admins can opt stores into scheduled FBS and FBO order sync (off by default, every 15 minutes when enabled) and set store price floors and maximum percentage cuts. The bell opens a personal inbox with shipment, stock, publishing, sync and job notifications.
 
-Other features include resumable background jobs, publishing checks, bulk price and stock changes, SKU costs, shipment reconciliation and local backups. The 0.0.2 downloads predate these features. See the [operations guide in Chinese](docs/operations.md). Back up your data before upgrading.
+Other features include resumable background jobs, publishing checks, bulk price and stock changes, SKU costs, shipment reconciliation and local backups. See the [operations guide in Chinese](docs/operations.md). Back up your data before upgrading.
 
 To let someone change prices only for Store A, create a role in [角色管理](http://127.0.0.1:5000/#/roles) and select **修改售价**. The app adds the required **查看在线商品** permission. Assign the role and select only Store A under **指定店铺**. Filter the [audit log](http://127.0.0.1:5000/#/operation-logs) (操作日志) by account and outcome to review changes.
 

@@ -1,11 +1,11 @@
 <!-- Russian edition of the Yun-ERP community guide, maintained by the Yun-ERP project. -->
 # Yun-ERP Community Edition
 
-[简体中文](README.md) · [English](README.en.md) · **Русский**　|　[Выпуск 0.0.2](https://github.com/Jason-24/yun-erp-community/releases/tag/0.0.2) · [Изменения](CHANGELOG.md) · [Планы](ROADMAP.md) · [Apache-2.0](LICENSE)
+[简体中文](README.md) · [English](README.en.md) · **Русский**　|　[Выпуск 0.1.1](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.1.1) · [Изменения](CHANGELOG.md) · [Планы](ROADMAP.md) · [Apache-2.0](LICENSE)
 
 Yun-ERP — система с открытым исходным кодом для **продавцов на Ozon**. Она работает на вашем компьютере и открывается в браузере. Можно собирать карточки с сайтов поставщиков, рассчитывать цены в рублях по затратам в юанях, редактировать SKU, публиковать товары в нескольких магазинах и следить за модерацией, остатками и продажами.
 
-**Для русского интерфейса запустите [текущую версию из исходного кода](#запуск-из-исходного-кода) или [через Docker Compose](#docker-compose-в-linux).** На странице входа или справа вверху на рабочей панели нажмите значок глобуса и выберите **Русский**. В архиве Windows 0.0.2 переключателя языков и последних улучшений ИИ ещё нет.
+**В версии 0.1.1 доступны русский интерфейс и предварительный просмотр текста от ИИ.** На странице входа или справа вверху на рабочей панели нажмите значок глобуса и выберите **Русский**.
 
 ![Главная страница на русском языке. В демо четыре товара ждут публикации, а у одного есть ошибка](docs/screenshots/dashboard-ru.webp)
 
@@ -61,7 +61,7 @@ docker compose up --build -d erp
 
 ### Портативная версия для Windows
 
-1. Скачайте [ZIP для Windows x64](https://github.com/Jason-24/yun-erp-community/releases/download/0.0.2/YunERP-0.0.2-Windows-x64.zip) и [файл SHA-256](https://github.com/Jason-24/yun-erp-community/releases/download/0.0.2/YunERP-0.0.2-Windows-x64.zip.sha256). В PowerShell выполните `Get-FileHash .\YunERP-0.0.2-Windows-x64.zip -Algorithm SHA256`. Сверьте результат с файлом и [описанием выпуска](https://github.com/Jason-24/yun-erp-community/releases/tag/0.0.2).
+1. Скачайте [ZIP для Windows x64](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-0.1.1-Windows-x64.zip) и [файл SHA-256](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-0.1.1-Windows-x64.zip.sha256). В PowerShell выполните `Get-FileHash .\YunERP-0.1.1-Windows-x64.zip -Algorithm SHA256`. Сверьте результат с файлом и [описанием выпуска](https://github.com/Jason-24/yun-erp-community/releases/tag/v0.1.1).
 2. Если значения совпадают, распакуйте архив целиком в новую папку. Оставьте каталог `_internal` на месте. В комплект входит расширение браузера. Отдельная установка Python и Node.js не требуется.
 3. Запустите `Start-Demo.cmd` для демо или `Start-ERP.cmd` для работы. Не закрывайте терминал до завершения работы. Остановите сервис сочетанием `Ctrl+C`.
 
@@ -102,7 +102,7 @@ docker compose up --build -d erp
 
 ## Расширение для браузера
 
-1. Откройте `chrome://extensions/` или `edge://extensions/`, включите режим разработчика и нажмите **Загрузить распакованное расширение**. Выберите папку `extension/` из исходного кода или комплекта Windows. Можно также скачать [отдельный архив](https://github.com/Jason-24/yun-erp-community/releases/download/0.0.2/YunERP-Extension-0.0.2.zip) и [контрольную сумму](https://github.com/Jason-24/yun-erp-community/releases/download/0.0.2/YunERP-Extension-0.0.2.zip.sha256). Проверьте архив, распакуйте и выберите папку с `manifest.json`.
+1. Откройте `chrome://extensions/` или `edge://extensions/`, включите режим разработчика и нажмите **Загрузить распакованное расширение**. Выберите папку `extension/` из исходного кода или комплекта Windows. Можно также скачать [отдельный архив](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-Extension-0.1.1.zip) и [контрольную сумму](https://github.com/Jason-24/yun-erp-community/releases/download/v0.1.1/YunERP-Extension-0.1.1.zip.sha256). Проверьте архив, распакуйте и выберите папку с `manifest.json`.
 2. В рабочем режиме администратор выбирает **Подключить расширение → Создать новый код**. В настройках расширения укажите адрес сервиса (по умолчанию `http://localhost:5000`) и код. Нажмите **测试连接** для проверки, затем **保存设置** для сохранения.
 3. Обновите страницу товара, на использование которого у вас есть права. Откройте боковую панель для сбора данных или расчёта цены. Список сайтов и разрешений указан в [manifest.json](extension/manifest.json).
 
@@ -127,7 +127,7 @@ docker compose up --build -d erp
 
 На главной странице текущей версии видны сверенная прибыль за семь дней, заказы в работе и низкие остатки. Администратор может настроить ограничения цен и автоматическую загрузку заказов FBS и FBO. Расписание по умолчанию приостановлено. После включения стандартный интервал составляет 15 минут. Уведомления открываются по значку колокольчика.
 
-[Руководство по операциям](docs/operations.md) описывает фоновые задачи, массовые изменения, затраты по SKU, сверку прибыли и восстановление данных. Эти возможности появились после выпуска 0.0.2.
+[Руководство по операциям](docs/operations.md) описывает фоновые задачи, массовые изменения, затраты по SKU, сверку прибыли и восстановление данных.
 
 | Установка | Рабочие данные | Демо |
 | --- | --- | --- |

@@ -63,9 +63,10 @@ jobs:
               return hashlib.sha256(data).hexdigest()
 
           draft = request(draft_path)
-          version = draft["tag_name"]
+          tag = draft["tag_name"]
           commit = draft["target_commitish"]
-          require(draft["draft"] and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "Expected a versioned draft")
+          require(draft["draft"] and re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+", tag), "Expected a versioned draft")
+          version = tag.removeprefix("v")
           require(re.fullmatch(r"[0-9a-f]{40}", commit), "Set the draft target to a full commit SHA")
           run = request(f"actions/runs/{run_id}")
           require(run["head_sha"] == commit and run["conclusion"] == "success"
@@ -89,6 +90,10 @@ jobs:
           prefix = "YunERP/extension/"
           output = io.BytesIO()
           with zipfile.ZipFile(io.BytesIO(windows)) as app, zipfile.ZipFile(output, "w") as ext:
+              require(app.read("YunERP/_internal/VERSION").decode("ascii").strip() == version,
+                      "Windows version does not match release tag")
+              require(all(app.getinfo("YunERP/" + doc).file_size for doc in ("README.md", "README.en.md", "README.ru.md")),
+                      "Missing release documentation")
               paths = {n[len(prefix):]: n for n in app.namelist() if n.startswith(prefix) and not n.endswith("/")}
               require({"manifest.json", "THIRD_PARTY_NOTICES.txt"} <= paths.keys(), "Missing extension manifest or notices")
               paths.update({"LICENSE": "YunERP/LICENSE", "NOTICE": "YunERP/NOTICE"})
@@ -109,7 +114,7 @@ jobs:
               files[name + ".sha256"] = f"{digest}  {name}\n".encode()
 
           current = request(draft_path)
-          require(current["draft"] and current["target_commitish"] == commit and current["tag_name"] == version
+          require(current["draft"] and current["target_commitish"] == commit and current["tag_name"] == tag
                   and current["body"] == draft["body"], "Draft changed while preparing assets")
           assets = {a["name"]: a for a in current["assets"]}
           for name, asset in assets.items():
